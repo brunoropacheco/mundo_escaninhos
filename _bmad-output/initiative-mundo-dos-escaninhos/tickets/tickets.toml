@@ -1,0 +1,46 @@
+# Épicos da iniciativa Sistema de Gestão — Mundo dos Escaninhos (adotados verbatim do Epic map do PRD)
+# A ordem das tabelas define a ordem de construção.
+
+[[epic]]
+id = 1
+slug = "epic-e01-acesso-escolas-sync"
+title = "E01: Acesso, Escolas e Sincronização com Google Sheets"
+description = "A gerente entra com conta Google autorizada no PWA publicado no Railway (Dockerfile + PostgreSQL + modo offline somente leitura), com a base física das 3 escolas, setores e 192 escaninhos/escola (incluindo campos de senha/manutenção e tabela base de alocações) criada e os cadastros de 2027 sincronizados em modo somente leitura."
+covers = ["CAP-1"]
+okrs = ["OKR-1", "OKR-3"]
+
+[[epic]]
+id = 2
+slug = "epic-e02-gestao-alunos-pagamentos"
+title = "E02: Gestão de Alunos, Pagamentos e Relatório Escolar"
+description = "A gerente consulta o mini-dashboard por escola, filtra alunos, confirma pagamentos (com guarda B1 contra desmarcação com armário ativo), acompanha a fila Pagos sem Armário, abre WhatsApp e copia ou exporta a lista escolar com ganchos no card do aluno para alocação e cartão."
+covers = ["CAP-2"]
+okrs = ["OKR-1", "OKR-2"]
+after = [
+  { epic = 1, needs = "sessão autenticada, shell PWA offline somente leitura, escolas/setores/192 escaninhos físicos, tabela base de alocações e alunos 2027 sincronizados" },
+]
+
+[[epic]]
+id = 3
+slug = "epic-e03-mapa-visual-alocacao"
+title = "E03: Mapa Visual de Escaninhos e Alocação"
+description = "A gerente aloca alunos pagos no mapa visual 4x4 por escola e setor, realiza trocas atômicas, libera armários (incluindo o atalho da regra B1) e gerencia manutenção sem conflitos, expondo os pontos de entrada pós-alocação e no sheet do armário para senhas e Cartão de Senha."
+covers = ["CAP-3"]
+okrs = ["OKR-1", "OKR-2", "OKR-3"]
+after = [
+  { epic = 1, needs = "sessão autenticada, shell PWA offline somente leitura, grade física de 192 escaninhos/setores (com campo padlock_pin) e tabela base de alocações" },
+  { epic = 2, needs = "status Pago confirmado nos alunos, fila Pagos sem Armário e guarda B1 no card de aluno" },
+]
+
+[[epic]]
+id = 4
+slug = "epic-e04-senhas-cartao-whatsapp"
+title = "E04: Senhas dos Cadeados e Cartão de Senha para WhatsApp"
+description = "A gerente cadastra senhas de 4 dígitos vinculadas aos escaninhos físicos (em lista rápida e no mapa) e gera localmente o Cartão de Senha com Setor nos fluxos pós-alocação, sheet do armário e card do aluno para compartilhar no WhatsApp ou baixar."
+covers = ["CAP-4"]
+okrs = ["OKR-2"]
+after = [
+  { epic = 1, needs = "sessão autenticada, shell PWA offline somente leitura e escaninhos físicos permanentes (campo padlock_pin) por escola e setor" },
+  { epic = 2, needs = "card de aluno alocado para atalho direto ao Cartão de Senha" },
+  { epic = 3, needs = "alocação ativa no mapa e gatilhos pós-alocação e no sheet do armário" },
+]
