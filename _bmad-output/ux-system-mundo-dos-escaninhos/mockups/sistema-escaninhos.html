@@ -1,0 +1,1251 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Mundo dos Escaninhos — Protótipo Interativo (6 Unidades Ativas · 2027)</title>
+<style>
+  /*
+   * Governing contracts (authoritative on conflict):
+   * - ../DESIGN.md (Alto Contraste Diário tokens, Option A map semantics, 48px touch floor)
+   * - ../EXPERIENCE.md (IA, 6 active units + hidden Buritis, Component & State Patterns, UJ-1..UJ-4)
+   */
+  :root {
+    --surface-base: #F4F4F6;
+    --surface-raised: #FFFFFF;
+    --ink-primary: #111318;
+    --ink-secondary: #4B505C;
+    --ink-on-brand: #FFFFFF;
+    --border-strong: #C9CDD6;
+    --brand-primary: #3730A3;
+    --brand-hover: #312E81;
+    --brand-soft: #EEF2FF;
+    --brand-border: #C7D2FE;
+    --locker-free-bg: #DCFCE7;
+    --locker-free-ink: #14532D;
+    --locker-free-border: #86EFAC;
+    --locker-occupied-bg: #DBEAFE;
+    --locker-occupied-ink: #1E3A8A;
+    --locker-occupied-border: #60A5FA;
+    --locker-maintenance-bg: #FEF08A;
+    --locker-maintenance-ink: #713F12;
+    --locker-maintenance-border: #EAB308;
+    --danger-bg: #FEE2E2;
+    --danger-ink: #991B1B;
+    --danger-border: #FCA5A5;
+    --warning-pin-ink: #92400E;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #1E293B;
+    color: var(--ink-primary);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .review-bar {
+    background: #0F172A;
+    color: #F8FAFC;
+    padding: 10px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    border-bottom: 1px solid #334155;
+  }
+  .review-bar strong { color: #FFFFFF; }
+  .review-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .review-bar select, .review-bar button {
+    background: #1E293B;
+    color: #F8FAFC;
+    border: 1px solid #475569;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .review-bar button.active { background: var(--brand-primary); border-color: var(--brand-primary); font-weight: 700; }
+
+  .stage {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    padding: 18px 12px 32px;
+  }
+  .app-shell {
+    width: 390px;
+    max-width: 100%;
+    min-height: 780px;
+    background: var(--surface-base);
+    border-radius: 26px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+    border: 6px solid #0F172A;
+    position: relative;
+  }
+  .app-shell.desktop {
+    width: 1040px;
+    border-radius: 14px;
+    border-width: 2px;
+  }
+
+  .app-header {
+    background: var(--surface-raised);
+    border-bottom: 1px solid var(--border-strong);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .unit-trigger {
+    flex: 1;
+    min-width: 0;
+    min-height: 52px;
+    background: var(--surface-base);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    text-align: left;
+  }
+  .unit-trigger-text { min-width: 0; flex: 1; }
+  .unit-inst {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .unit-name {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--ink-primary);
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .unit-chevron { font-size: 14px; font-weight: 800; color: var(--ink-secondary); flex-shrink: 0; }
+
+  .btn-sync {
+    min-height: 52px;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--brand-border);
+    background: var(--brand-soft);
+    color: var(--brand-primary);
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .unit-meta-strip {
+    background: var(--surface-raised);
+    border-bottom: 1px solid var(--border-strong);
+    padding: 7px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .price-ref-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--surface-base);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-secondary);
+    border-radius: 9999px;
+    padding: 3px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .price-ref-badge strong { color: var(--ink-primary); }
+  .sync-time { font-size: 12px; color: var(--ink-secondary); font-weight: 500; }
+
+  .banner {
+    padding: 10px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .banner.show { display: flex; }
+  .banner.error { background: var(--danger-bg); color: var(--danger-ink); border-bottom: 1px solid var(--danger-border); }
+  .banner.offline { background: var(--locker-maintenance-bg); color: var(--locker-maintenance-ink); border-bottom: 1px solid var(--locker-maintenance-border); }
+  .banner.partial { background: var(--locker-maintenance-bg); color: var(--locker-maintenance-ink); border-bottom: 1px solid var(--locker-maintenance-border); }
+
+  .desktop-nav {
+    display: none;
+    background: var(--surface-raised);
+    border-bottom: 1px solid var(--border-strong);
+    padding: 0 14px;
+    gap: 6px;
+  }
+  .app-shell.desktop .desktop-nav { display: flex; }
+  .desktop-nav button {
+    border: none;
+    background: transparent;
+    padding: 14px 18px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink-secondary);
+    border-bottom: 3px solid transparent;
+    cursor: pointer;
+  }
+  .desktop-nav button.active { color: var(--brand-primary); border-bottom-color: var(--brand-primary); }
+
+  .mini-dash {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    padding: 10px 14px 6px;
+  }
+  .kpi-card {
+    background: var(--surface-raised);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 9px 6px;
+    text-align: center;
+    cursor: pointer;
+    min-height: 70px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .kpi-card strong { font-size: 22px; font-weight: 800; line-height: 1.1; color: var(--ink-primary); }
+  .kpi-card span { font-size: 12px; color: var(--ink-secondary); margin-top: 3px; line-height: 1.15; font-weight: 600; }
+  .kpi-card.priority { border: 2px solid var(--brand-primary); background: var(--brand-soft); }
+  .kpi-card.priority strong { color: var(--brand-primary); }
+
+  .app-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px 14px 92px;
+  }
+  .app-shell.desktop .app-body { padding-bottom: 24px; }
+
+  .toolbar-row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .input-search {
+    flex: 1;
+    min-height: 48px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--surface-raised);
+    font-size: 15px;
+    color: var(--ink-primary);
+  }
+  .btn-outline {
+    min-height: 48px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--surface-raised);
+    color: var(--ink-primary);
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; }
+  .chip {
+    min-height: 44px;
+    padding: 6px 14px;
+    border-radius: 9999px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-raised);
+    color: var(--ink-secondary);
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .chip.active { background: var(--brand-primary); color: var(--ink-on-brand); border-color: var(--brand-primary); }
+  .chip.fixed-sector {
+    background: var(--brand-soft);
+    color: var(--brand-primary);
+    border-color: var(--brand-border);
+    cursor: default;
+  }
+  .chip.free-toggle.active {
+    background: var(--locker-free-ink);
+    color: #FFFFFF;
+    border-color: var(--locker-free-ink);
+  }
+
+  .student-list { display: grid; gap: 10px; }
+  .app-shell.desktop .student-list { grid-template-columns: repeat(2, 1fr); }
+  .student-card {
+    background: var(--surface-raised);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .student-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .student-name { font-size: 16px; font-weight: 700; }
+  .student-sub { font-size: 13px; color: var(--ink-secondary); margin-top: 2px; }
+  .hints { display: flex; flex-wrap: wrap; gap: 6px; }
+  .hint-pill {
+    font-size: 12px;
+    background: var(--surface-base);
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    padding: 4px 8px;
+    color: var(--ink-primary);
+    font-weight: 600;
+  }
+  .status-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 9999px;
+    white-space: nowrap;
+  }
+  .status-pill.paid { background: var(--locker-free-bg); color: var(--locker-free-ink); border: 1px solid var(--locker-free-border); }
+  .status-pill.pending { background: var(--locker-maintenance-bg); color: var(--locker-maintenance-ink); border: 1px solid var(--locker-maintenance-border); }
+  .status-pill.alloc { background: var(--locker-occupied-bg); color: var(--locker-occupied-ink); border: 1px solid var(--locker-occupied-border); }
+
+  .card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn-main {
+    flex: 1;
+    min-height: 48px;
+    padding: 10px 14px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: var(--brand-primary);
+    color: var(--ink-on-brand);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn-main:hover { background: var(--brand-hover); }
+  .btn-sec {
+    min-height: 48px;
+    padding: 10px 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface-raised);
+    color: var(--ink-primary);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .map-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+  .map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+    font-weight: 600;
+  }
+  .map-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch-dot { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+  .blocks-wrap { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  .app-shell.desktop .blocks-wrap { grid-template-columns: repeat(2, 1fr); }
+  .block-card {
+    background: var(--surface-raised);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 12px;
+  }
+  .block-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-secondary);
+    margin-bottom: 8px;
+  }
+  .locker-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  .locker-btn {
+    min-height: 48px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .locker-btn.free { background: var(--locker-free-bg); color: var(--locker-free-ink); border-color: var(--locker-free-border); }
+  .locker-btn.occ  { background: var(--locker-occupied-bg); color: var(--locker-occupied-ink); border-color: var(--locker-occupied-border); }
+  .locker-btn.mnt  { background: var(--locker-maintenance-bg); color: var(--locker-maintenance-ink); border-color: var(--locker-maintenance-border); }
+  .locker-btn.dimmed { opacity: 0.25; }
+  .locker-btn .no-pin {
+    position: absolute;
+    top: 3px;
+    right: 6px;
+    font-size: 11px;
+    font-weight: 900;
+    color: var(--warning-pin-ink);
+  }
+  .row-hint {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--ink-secondary);
+    margin-top: 8px;
+    font-weight: 600;
+  }
+
+  .pin-list { display: grid; gap: 8px; }
+  .app-shell.desktop .pin-list { grid-template-columns: repeat(2, 1fr); }
+  .pin-row {
+    background: var(--surface-raised);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .pin-input {
+    width: 116px;
+    min-height: 48px;
+    text-align: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--surface-base);
+    color: var(--ink-primary);
+  }
+
+  .state-box {
+    background: var(--surface-raised);
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 28px 18px;
+    text-align: center;
+    color: var(--ink-secondary);
+  }
+  .state-box h3 { margin: 0 0 6px; color: var(--ink-primary); font-size: 16px; }
+  .skeleton {
+    height: 92px;
+    border-radius: var(--radius-md);
+    background: linear-gradient(90deg, #E5E7EB 25%, #F3F4F6 50%, #E5E7EB 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.2s infinite;
+  }
+  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+  .bottom-nav {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    background: var(--surface-raised);
+    border-top: 1px solid var(--border-strong);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 6px 8px 10px;
+  }
+  .app-shell.desktop .bottom-nav { display: none; }
+  .nav-btn {
+    min-height: 54px;
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-size: 13px;
+    font-weight: 700;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+  }
+  .nav-btn.active { color: var(--brand-primary); background: var(--brand-soft); }
+
+  .sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(17, 19, 24, 0.55);
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    z-index: 30;
+  }
+  .app-shell.desktop .sheet-backdrop { align-items: center; }
+  .sheet-backdrop.open { display: flex; }
+  .sheet {
+    background: var(--surface-raised);
+    width: 100%;
+    max-width: 460px;
+    border-radius: 16px 16px 0 0;
+    padding: 18px 16px 22px;
+    max-height: 86%;
+    overflow-y: auto;
+  }
+  .app-shell.desktop .sheet { border-radius: 16px; }
+  .sheet-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .sheet-head h3 { margin: 0; font-size: 18px; }
+  .close-btn {
+    min-width: 48px; min-height: 48px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
+    background: var(--surface-base); font-size: 18px; cursor: pointer; font-weight: 700;
+  }
+
+  .unit-group-title {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-secondary);
+    margin: 12px 0 6px;
+  }
+  .unit-option {
+    width: 100%;
+    min-height: 54px;
+    padding: 10px 12px;
+    margin-bottom: 6px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--surface-raised);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .unit-option.active {
+    background: var(--brand-soft);
+    border: 2px solid var(--brand-primary);
+  }
+  .unit-option strong { display: block; font-size: 15px; color: var(--ink-primary); }
+  .unit-option small { font-size: 12px; color: var(--ink-secondary); font-weight: 600; }
+
+  .card-preview {
+    border: 2px solid var(--brand-primary);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    background: #FFFFFF;
+    margin: 12px 0;
+  }
+  .card-preview-head {
+    background: var(--brand-primary);
+    color: var(--ink-on-brand);
+    padding: 12px 16px;
+  }
+  .card-preview-head .brand { font-size: 12px; font-weight: 700; opacity: 0.9; text-transform: uppercase; letter-spacing: 0.04em; }
+  .card-preview-head .unit { font-size: 15px; font-weight: 800; margin-top: 2px; line-height: 1.25; }
+  .card-preview-body { padding: 16px; }
+  .card-student { font-size: 18px; font-weight: 800; margin-bottom: 2px; }
+  .card-sector { font-size: 14px; font-weight: 700; color: var(--brand-primary); margin-bottom: 12px; }
+  .card-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .card-box {
+    background: var(--surface-base);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 10px;
+    text-align: center;
+  }
+  .card-box small { display: block; font-size: 11px; color: var(--ink-secondary); text-transform: uppercase; font-weight: 700; }
+  .card-box strong { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 28px; color: var(--ink-primary); letter-spacing: 0.08em; }
+  .card-box.pin strong { color: var(--brand-primary); }
+  .card-tip {
+    font-size: 13px;
+    color: var(--ink-secondary);
+    background: var(--surface-base);
+    border: 1px solid var(--border-strong);
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+  }
+
+  .app-toast {
+    position: absolute;
+    bottom: 78px;
+    left: 16px;
+    right: 16px;
+    background: #111318;
+    color: #FFFFFF;
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+    z-index: 40;
+  }
+  .app-toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+  <div class="review-bar">
+    <strong>Protótipo de Referência (Alto Contraste Diário · 6 Unidades Ativas 2027):</strong>
+    <div class="review-group">
+      <span>Tela:</span>
+      <button id="vpMobile" class="active">Celular (390px)</button>
+      <button id="vpDesktop">Computador</button>
+    </div>
+    <div class="review-group">
+      <span>Estado:</span>
+      <select id="stateSelect">
+        <option value="populated">Populado (normal)</option>
+        <option value="empty">Unidade sem alunos</option>
+        <option value="loading">Carregando</option>
+        <option value="partial">Divergência parcial no Sheets</option>
+        <option value="error">Erro de sincronização</option>
+        <option value="offline">Sem internet (offline)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div id="shell" class="app-shell">
+      <div class="app-header">
+        <button id="unitTrigger" class="unit-trigger" onclick="openUnitSheet()" aria-label="Trocar unidade escolar">
+          <div class="unit-trigger-text">
+            <div id="hdrInst" class="unit-inst">Colégio Batista Mineiro</div>
+            <div id="hdrUnit" class="unit-name">Unidade Nova Lima Belvedere</div>
+          </div>
+          <span class="unit-chevron">▾</span>
+        </button>
+        <button id="syncBtn" class="btn-sync">↻ Sincronizar</button>
+      </div>
+
+      <div class="unit-meta-strip">
+        <span class="price-ref-badge">Valor ref.: <strong id="hdrPrice">R$ 220,00</strong>/ano</span>
+        <span class="sync-time">Atualizado 09:14</span>
+      </div>
+
+      <div id="errorBanner" class="banner error">
+        <span>Não foi possível atualizar a planilha. Dados anteriores preservados.</span>
+        <button onclick="showToast('Tentando sincronizar novamente...')" style="border:none;background:#991B1B;color:#fff;padding:8px 12px;border-radius:8px;font-weight:700;cursor:pointer;">Tentar</button>
+      </div>
+      <div id="partialBanner" class="banner partial">
+        <span>2 cadastros da planilha não reconhecem a unidade. Verifique Colégio e Unidade.</span>
+      </div>
+      <div id="offlineBanner" class="banner offline">
+        <span>Sem internet. Consulta disponível; alterações aguardam conexão.</span>
+      </div>
+
+      <div class="desktop-nav">
+        <button data-tab="alunos" class="active">Alunos</button>
+        <button data-tab="mapa">Mapa</button>
+        <button data-tab="senhas">Senhas</button>
+      </div>
+
+      <div class="mini-dash">
+        <button class="kpi-card" onclick="switchTab('mapa')">
+          <strong id="kpiLivres">0</strong>
+          <span>Escaninhos livres</span>
+        </button>
+        <button class="kpi-card priority" onclick="filterPriority()">
+          <strong id="kpiFila">0</strong>
+          <span>Pagos sem armário</span>
+        </button>
+        <button class="kpi-card" onclick="filterPending()">
+          <strong id="kpiPendentes">0</strong>
+          <span>Aguardando pagto</span>
+        </button>
+      </div>
+
+      <div id="appBody" class="app-body"></div>
+
+      <nav class="bottom-nav" aria-label="Navegação principal">
+        <button class="nav-btn active" data-tab="alunos"><span>👥</span><span>Alunos</span></button>
+        <button class="nav-btn" data-tab="mapa"><span>▦</span><span>Mapa</span></button>
+        <button class="nav-btn" data-tab="senhas"><span>🔑</span><span>Senhas</span></button>
+      </nav>
+
+      <div id="sheetBackdrop" class="sheet-backdrop">
+        <div id="sheetContent" class="sheet"></div>
+      </div>
+
+      <div id="appToast" class="app-toast"></div>
+    </div>
+  </div>
+
+<script>
+  // Catálogo oficial 2027 (6 unidades ativas; Unidade Buritis Em implantação permanece oculta na UI)
+  const units = [
+    {
+      id: 'csa-unica',
+      institution: 'Colégio Santo Antônio',
+      unit: 'Unidade Única',
+      price: 'R$ 160,00',
+      sectors: [
+        { name: 'Acima da Prefeitura', start: 1, end: 64 },
+        { name: 'Saída da Rua Alagoas', start: 65, end: 208 }
+      ]
+    },
+    {
+      id: 'cbm-floresta',
+      institution: 'Colégio Batista Mineiro',
+      unit: 'Unidade Floresta',
+      price: 'R$ 150,00',
+      sectors: [
+        { name: '2º piso', start: 1, end: 48 },
+        { name: '1º piso', start: 49, end: 96 },
+        { name: 'Prédio 2', start: 97, end: 112 },
+        { name: 'Prédio 3', start: 113, end: 128 }
+      ]
+    },
+    {
+      id: 'cbm-castelo',
+      institution: 'Colégio Batista Mineiro',
+      unit: 'Unidade Castelo',
+      price: 'R$ 150,00',
+      sectors: [
+        { name: '1º piso', start: 1, end: 48 },
+        { name: '2º piso', start: 49, end: 96 }
+      ]
+    },
+    {
+      id: 'cbm-belvedere',
+      institution: 'Colégio Batista Mineiro',
+      unit: 'Unidade Nova Lima Belvedere',
+      price: 'R$ 220,00',
+      sectors: [
+        { name: '3º andar', start: 1, end: 32 },
+        { name: '2º andar - lado esquerdo', start: 33, end: 64 },
+        { name: '2º andar - lado direito', start: 65, end: 96 }
+      ]
+    },
+    {
+      id: 'sesi-esnasp',
+      institution: 'SESI',
+      unit: 'Unidade São Paulo / ESNASP',
+      price: 'R$ 130,00',
+      sectors: [
+        { name: 'Setor Único', start: 1, end: 64 }
+      ]
+    },
+    {
+      id: 'sesi-sjb',
+      institution: 'SESI',
+      unit: 'Unidade São João Batista',
+      price: 'R$ 130,00',
+      sectors: [
+        { name: '1º piso', start: 1, end: 32 },
+        { name: '2º piso', start: 33, end: 64 }
+      ]
+    }
+  ];
+
+  // Estado por unidade
+  const unitData = {};
+  units.forEach(u => {
+    const lockers = {};
+    u.sectors.forEach(sec => {
+      for (let i = sec.start; i <= sec.end; i++) {
+        lockers[i] = {
+          num: i,
+          sector: sec.name,
+          status: 'free',
+          pin: i === 3 ? '' : String(1000 + ((i * 73) % 8999)),
+          studentId: null
+        };
+      }
+    });
+    const firstSector = u.sectors[0].name;
+    const secondSector = (u.sectors[1] || u.sectors[0]).name;
+    const students = [
+      { id: 1, name: 'João Pedro Silva', grade: '7º Ano', shift: 'Manhã', sector: firstSector, height: '1,52m', parent: 'Carla Silva', paid: true, locker: null },
+      { id: 2, name: 'Mariana Costa', grade: '9º Ano', shift: 'Manhã', sector: secondSector, height: '1,68m', parent: 'Roberto Costa', paid: true, locker: null },
+      { id: 3, name: 'Lucas Ferreira', grade: '6º Ano', shift: 'Tarde', sector: secondSector, height: '1,40m', parent: 'Ana Ferreira', paid: false, locker: null },
+      { id: 4, name: 'Sofia Almeida', grade: '8º Ano', shift: 'Manhã', sector: firstSector, height: '1,58m', parent: 'Marcos Almeida', paid: true, locker: 2 }
+    ];
+    lockers[2].status = 'occ'; lockers[2].studentId = 4; lockers[2].pin = '4829';
+    lockers[6].status = 'mnt';
+    if (lockers[10]) { lockers[10].status = 'occ'; lockers[10].pin = '7314'; }
+    unitData[u.id] = { lockers, students };
+  });
+
+  let activeUnitId = 'cbm-belvedere';
+  let activeTab = 'alunos';
+  let activeFilter = 'todos';
+  let activeSectorIdx = 0;
+  let onlyFreeMap = false;
+  let uiState = 'populated';
+  let allocatingStudentId = null;
+
+  function currentUnit() { return units.find(u => u.id === activeUnitId); }
+  function currentState() { return unitData[activeUnitId]; }
+
+  function showToast(msg) {
+    const t = document.getElementById('appToast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(window._tt);
+    window._tt = setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  function updateHeaderAndKpis() {
+    const u = currentUnit();
+    const st = currentState();
+    document.getElementById('hdrInst').textContent = u.institution;
+    document.getElementById('hdrUnit').textContent = u.unit;
+    document.getElementById('hdrPrice').textContent = u.price;
+    document.getElementById('kpiLivres').textContent = Object.values(st.lockers).filter(l => l.status === 'free').length;
+    document.getElementById('kpiFila').textContent = st.students.filter(s => s.paid && !s.locker).length;
+    document.getElementById('kpiPendentes').textContent = st.students.filter(s => !s.paid).length;
+  }
+
+  function selectUnit(unitId) {
+    activeUnitId = unitId;
+    activeSectorIdx = 0;
+    onlyFreeMap = false;
+    allocatingStudentId = null;
+    closeSheet();
+    showToast('Unidade alterada para ' + currentUnit().unit);
+    render();
+  }
+
+  function openUnitSheet() {
+    const groups = {};
+    units.forEach(u => {
+      if (!groups[u.institution]) groups[u.institution] = [];
+      groups[u.institution].push(u);
+    });
+    let html = `<div class="sheet-head"><h3>Selecionar Unidade Escolar</h3><button class="close-btn" onclick="closeSheet()">✕</button></div>`;
+    Object.entries(groups).forEach(([inst, list]) => {
+      html += `<div class="unit-group-title">${inst}</div>`;
+      list.forEach(u => {
+        const total = Object.keys(unitData[u.id].lockers).length;
+        const free = Object.values(unitData[u.id].lockers).filter(l => l.status === 'free').length;
+        html += `
+          <button class="unit-option ${u.id === activeUnitId ? 'active' : ''}" onclick="selectUnit('${u.id}')">
+            <div>
+              <strong>${u.unit}</strong>
+              <small>${free} livres de ${total} · ${u.sectors.length === 1 ? 'Setor Único' : u.sectors.length + ' setores'}</small>
+            </div>
+            <span class="price-ref-badge"><strong>${u.price}</strong></span>
+          </button>
+        `;
+      });
+    });
+    openSheet(html);
+  }
+
+  function switchTab(tab) {
+    activeTab = tab;
+    document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    render();
+  }
+  function filterPriority() { activeFilter = 'fila'; switchTab('alunos'); }
+  function filterPending() { activeFilter = 'pendente'; switchTab('alunos'); }
+
+  function render() {
+    updateHeaderAndKpis();
+    document.getElementById('errorBanner').classList.toggle('show', uiState === 'error');
+    document.getElementById('partialBanner').classList.toggle('show', uiState === 'partial');
+    document.getElementById('offlineBanner').classList.toggle('show', uiState === 'offline');
+    const body = document.getElementById('appBody');
+    if (uiState === 'loading') {
+      body.innerHTML = '<div style="display:grid;gap:10px"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>';
+      return;
+    }
+    if (activeTab === 'alunos') renderAlunos(body);
+    else if (activeTab === 'mapa') renderMapa(body);
+    else renderSenhas(body);
+  }
+
+  function renderAlunos(body) {
+    const u = currentUnit();
+    const { students } = currentState();
+    if (uiState === 'empty') {
+      body.innerHTML = `<div class="state-box"><h3>Nenhum aluno sincronizado nesta unidade</h3><p>Toque em "Sincronizar" no topo para importar os cadastros da planilha de 2027.</p><button class="btn-main" style="max-width:240px;margin-top:8px" onclick="showToast('Planilha de 2027 sincronizada!')">Sincronizar agora</button></div>`;
+      return;
+    }
+    const filtered = students.filter(s => {
+      if (activeFilter === 'fila') return s.paid && !s.locker;
+      if (activeFilter === 'pendente') return !s.paid;
+      if (activeFilter === 'alocado') return !!s.locker;
+      return true;
+    });
+
+    body.innerHTML = `
+      <div class="toolbar-row">
+        <input class="input-search" placeholder="Buscar aluno pelo nome..." aria-label="Buscar aluno" />
+        <button class="btn-outline" onclick="openReportSheet()">Lista p/ escola</button>
+      </div>
+      <div class="chips">
+        <button class="chip ${activeFilter==='todos'?'active':''}" onclick="activeFilter='todos';render()">Todos (${students.length})</button>
+        <button class="chip ${activeFilter==='fila'?'active':''}" onclick="activeFilter='fila';render()">Pagos sem armário</button>
+        <button class="chip ${activeFilter==='pendente'?'active':''}" onclick="activeFilter='pendente';render()">Aguardando pagto</button>
+        <button class="chip ${activeFilter==='alocado'?'active':''}" onclick="activeFilter='alocado';render()">Alocados</button>
+      </div>
+      <div class="student-list">
+        ${filtered.map(s => `
+          <div class="student-card">
+            <div class="student-top">
+              <div>
+                <div class="student-name">${s.name}</div>
+                <div class="student-sub">${s.grade} · ${s.shift} · Resp.: ${s.parent}</div>
+              </div>
+              <span class="status-pill ${s.locker ? 'alloc' : (s.paid ? 'paid' : 'pending')}">
+                ${s.locker ? 'Armário ' + s.locker : (s.paid ? 'Pago' : 'Pendente')}
+              </span>
+            </div>
+            <div class="hints">
+              <span class="hint-pill">Deseja: ${s.sector}</span>
+              <span class="hint-pill">Altura: ${s.height}</span>
+              ${!s.paid ? `<span class="price-ref-badge">Valor ref.: <strong>${u.price}</strong></span>` : ''}
+            </div>
+            <div class="card-actions">
+              ${!s.paid
+                ? `<button class="btn-main" onclick="togglePaid(${s.id})">Marcar como Pago</button>`
+                : (s.locker
+                    ? `<button class="btn-main" onclick="openCardSheet(${s.locker})">Cartão de Senha</button><button class="btn-sec" onclick="attemptUnmarkPaid(${s.id})">Desmarcar Pago</button>`
+                    : `<button class="btn-main" onclick="startAlloc(${s.id})">Associar escaninho</button><button class="btn-sec" onclick="attemptUnmarkPaid(${s.id})">Desmarcar</button>`)
+              }
+              <button class="btn-sec" onclick="showToast('Abrindo WhatsApp de ${s.parent}...')">WhatsApp</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  function renderMapa(body) {
+    const u = currentUnit();
+    const { lockers, students } = currentState();
+    const sec = u.sectors[activeSectorIdx] || u.sectors[0];
+
+    const allocBanner = allocatingStudentId
+      ? (() => {
+          const st = students.find(x => x.id === allocatingStudentId);
+          return `<div style="background:var(--brand-soft);border:2px solid var(--brand-primary);border-radius:12px;padding:10px 12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <div style="font-size:13px"><strong>Alocando: ${st.name}</strong><br><span style="color:var(--ink-secondary)">Deseja ${st.sector} · Altura ${st.height}</span></div>
+            <button class="btn-outline" style="min-height:40px" onclick="allocatingStudentId=null;render()">Cancelar</button>
+          </div>`;
+        })()
+      : '';
+
+    const sectorChipsHtml = u.sectors.length === 1
+      ? `<span class="chip fixed-sector">${sec.name} (${countFreeInSector(sec, lockers)} livres)</span>`
+      : u.sectors.map((s, idx) => `
+          <button class="chip ${idx===activeSectorIdx?'active':''}" onclick="activeSectorIdx=${idx};render()">
+            ${s.name} (${countFreeInSector(s, lockers)})
+          </button>
+        `).join('');
+
+    let blocksHtml = '';
+    const blockSize = 16; // padrão 4×4 (suporta blocos configuráveis menores ex.: 8)
+    let visibleBlocks = 0;
+    for (let first = sec.start; first <= sec.end; first += blockSize) {
+      const last = Math.min(first + blockSize - 1, sec.end);
+      const blockNum = Math.floor((first - 1) / blockSize) + 1;
+      let hasFree = false;
+      let cells = '';
+      for (let n = first; n <= last; n++) {
+        const l = lockers[n];
+        if (l.status === 'free') hasFree = true;
+        const dim = onlyFreeMap && l.status !== 'free' ? 'dimmed' : '';
+        cells += `<button class="locker-btn ${l.status} ${dim}" onclick="openLockerSheet(${n})">${n}${!l.pin ? '<span class="no-pin" title="Sem senha">!</span>' : ''}</button>`;
+      }
+      if (onlyFreeMap && !hasFree) continue;
+      visibleBlocks++;
+      blocksHtml += `
+        <div class="block-card">
+          <div class="block-header"><span>Bloco ${blockNum} · ${sec.name}</span><span>${first} a ${last}</span></div>
+          <div class="locker-grid">${cells}</div>
+          <div class="row-hint"><span>↑ Fileira superior (mais altos)</span><span>↓ Inferior (mais baixos)</span></div>
+        </div>
+      `;
+    }
+
+    if (onlyFreeMap && visibleBlocks === 0) {
+      blocksHtml = `<div class="state-box"><h3>Nenhuma vaga livre neste setor</h3><p>Escolha outro setor acima ou mostre todos os armários.</p><button class="btn-sec" onclick="onlyFreeMap=false;render()">Mostrar todos</button></div>`;
+    }
+
+    body.innerHTML = `
+      ${allocBanner}
+      <div class="chips">
+        ${sectorChipsHtml}
+        <button class="chip free-toggle ${onlyFreeMap?'active':''}" onclick="onlyFreeMap=!onlyFreeMap;render()">✓ Só livres</button>
+      </div>
+      <div class="map-controls">
+        <div class="map-legend">
+          <span><i class="swatch-dot" style="background:var(--locker-free-bg);border:1px solid var(--locker-free-border)"></i>Livre</span>
+          <span><i class="swatch-dot" style="background:var(--locker-occupied-bg);border:1px solid var(--locker-occupied-border)"></i>Ocupado</span>
+          <span><i class="swatch-dot" style="background:var(--locker-maintenance-bg);border:1px solid var(--locker-maintenance-border)"></i>Manutenção</span>
+          <span><strong style="color:var(--warning-pin-ink)">!</strong> Sem senha</span>
+        </div>
+      </div>
+      <div class="blocks-wrap">${blocksHtml}</div>
+    `;
+  }
+
+  function countFreeInSector(sec, lockers) {
+    let c = 0;
+    for (let i = sec.start; i <= sec.end; i++) if (lockers[i] && lockers[i].status === 'free') c++;
+    return c;
+  }
+
+  function renderSenhas(body) {
+    const u = currentUnit();
+    const { lockers } = currentState();
+    const sec = u.sectors[activeSectorIdx] || u.sectors[0];
+    const limit = Math.min(sec.start + 15, sec.end);
+    let rows = '';
+    for (let i = sec.start; i <= limit; i++) {
+      const l = lockers[i];
+      rows += `
+        <div class="pin-row">
+          <div>
+            <strong>Armário ${String(i).padStart(2,'0')}</strong>
+            <div style="font-size:12px;color:var(--ink-secondary)">${l.sector} ${!l.pin ? '· Sem senha' : ''}</div>
+          </div>
+          <input class="pin-input" maxlength="4" inputmode="numeric" value="${l.pin}" placeholder="----"
+            onchange="currentState().lockers[${i}].pin=this.value.replace(/\\D/g,'').slice(0,4);this.value=currentState().lockers[${i}].pin;showToast('Senha do armário ${i} salva!')" />
+        </div>
+      `;
+    }
+    const sectorChipsHtml = u.sectors.length === 1
+      ? `<span class="chip fixed-sector">${sec.name} (${sec.start}–${sec.end})</span>`
+      : u.sectors.map((s, idx) => `<button class="chip ${idx===activeSectorIdx?'active':''}" onclick="activeSectorIdx=${idx};render()">${s.name} (${s.start}–${s.end})</button>`).join('');
+    body.innerHTML = `<div class="chips">${sectorChipsHtml}</div><div class="toolbar-row"><input class="input-search" placeholder="Filtrar número do armário..." /></div><div class="pin-list">${rows}</div>`;
+  }
+
+  function togglePaid(id) {
+    const s = currentState().students.find(x => x.id === id);
+    s.paid = true;
+    showToast('Pagamento salvo para ' + s.name + '!');
+    render();
+  }
+
+  function attemptUnmarkPaid(id) {
+    const s = currentState().students.find(x => x.id === id);
+    if (s.locker) {
+      openSheet(`
+        <div class="sheet-head"><h3>Armário ainda ocupado</h3><button class="close-btn" onclick="closeSheet()">✕</button></div>
+        <p style="font-size:15px;color:var(--ink-secondary)">Libere o <strong>armário ${s.locker}</strong> antes de remover o pagamento de <strong>${s.name}</strong>.</p>
+        <div style="display:grid;gap:8px">
+          <button class="btn-main" style="background:var(--danger-ink)" onclick="releaseLocker(${s.locker});s_unmark(${s.id})">Liberar armário ${s.locker} e desmarcar</button>
+          <button class="btn-sec" onclick="closeSheet()">Cancelar</button>
+        </div>
+      `);
+      return;
+    }
+    s.paid = false;
+    showToast('Pagamento marcado como pendente para ' + s.name + '.');
+    render();
+  }
+  function s_unmark(id) {
+    const s = currentState().students.find(x => x.id === id);
+    if (s) s.paid = false;
+    showToast('Armário liberado e pagamento marcado como pendente.');
+    render();
+  }
+
+  function startAlloc(id) {
+    allocatingStudentId = id;
+    const st = currentState().students.find(x => x.id === id);
+    const idx = currentUnit().sectors.findIndex(sec => sec.name === st.sector);
+    if (idx >= 0) activeSectorIdx = idx;
+    switchTab('mapa');
+  }
+  function openSheet(html) { document.getElementById('sheetContent').innerHTML = html; document.getElementById('sheetBackdrop').classList.add('open'); }
+  function closeSheet() { document.getElementById('sheetBackdrop').classList.remove('open'); }
+
+  function openLockerSheet(num) {
+    const { lockers, students } = currentState();
+    const l = lockers[num];
+    if (l.status === 'free') {
+      const paidQueue = students.filter(s => s.paid && !s.locker);
+      const selected = allocatingStudentId ? students.find(s => s.id === allocatingStudentId) : null;
+      openSheet(`
+        <div class="sheet-head"><h3>Armário ${num} · Livre</h3><button class="close-btn" onclick="closeSheet()">✕</button></div>
+        <p style="margin:0 0 12px;font-size:14px;color:var(--ink-secondary)">${l.sector} · Senha do cadeado: <strong>${l.pin || 'Não cadastrada'}</strong></p>
+        ${selected
+          ? `<button class="btn-main" style="width:100%;margin-bottom:10px" onclick="confirmAlloc(${num}, ${selected.id})">Confirmar para ${selected.name}</button>`
+          : (paidQueue.length
+              ? `<div style="margin-bottom:12px"><div style="font-size:13px;font-weight:700;margin-bottom:6px">Escolher aluno pago sem armário:</div>
+                  ${paidQueue.map(s => `<button class="btn-sec" style="width:100%;text-align:left;margin-bottom:6px" onclick="confirmAlloc(${num}, ${s.id})"><strong>${s.name}</strong> · ${s.sector} · ${s.height}</button>`).join('')}
+                </div>`
+              : `<p style="font-size:13px;color:var(--ink-secondary)">Nenhum aluno pago aguardando armário.</p>`)
+        }
+        <div style="display:grid;gap:8px;margin-top:8px">
+          <button class="btn-sec" onclick="openPinEdit(${num})">Editar senha do cadeado</button>
+          <button class="btn-sec" onclick="currentState().lockers[${num}].status='mnt';closeSheet();showToast('Armário ${num} marcado em manutenção.');render()">Marcar como Em manutenção</button>
+        </div>
+      `);
+    } else if (l.status === 'mnt') {
+      openSheet(`
+        <div class="sheet-head"><h3>Armário ${num} · Em manutenção</h3><button class="close-btn" onclick="closeSheet()">✕</button></div>
+        <p style="font-size:14px;color:var(--ink-secondary)">Este armário está bloqueado para novas alocações.</p>
+        <button class="btn-main" style="width:100%" onclick="currentState().lockers[${num}].status='free';closeSheet();showToast('Armário ${num} voltou para Livre!');render()">Concluir manutenção (liberar)</button>
+      `);
+    } else {
+      const st = students.find(s => s.id === l.studentId) || { name: 'Aluno de exemplo', grade: '8º Ano', shift: 'Manhã' };
+      openSheet(`
+        <div class="sheet-head"><h3>Armário ${num} · Ocupado</h3><button class="close-btn" onclick="closeSheet()">✕</button></div>
+        <div style="background:var(--surface-base);border:1px solid var(--border-strong);border-radius:12px;padding:12px;margin-bottom:12px">
+          <div style="font-weight:800;font-size:16px">${st.name}</div>
+          <div style="font-size:13px;color:var(--ink-secondary)">${st.grade} · ${st.shift} · ${l.sector} · Pagamento: Pago</div>
+          <div style="font-size:14px;margin-top:6px">Senha cadastrada: <strong>${l.pin || 'Sem senha'}</strong></div>
+        </div>
+        <div style="display:grid;gap:8px">
+          <button class="btn-main" onclick="openCardSheet(${num})">Gerar Cartão de Senha</button>
+          <button class="btn-sec" onclick="openPinEdit(${num})">Editar senha</button>
+          <button class="btn-sec" onclick="closeSheet();showToast('Escolha o novo armário livre no mapa')">Trocar de armário</button>
+          <button class="btn-sec" style="color:var(--danger-ink);border-color:var(--danger-border)" onclick="releaseLocker(${num})">Liberar armário</button>
+        </div>
+      `);
+    }
+  }
+
+  function confirmAlloc(num, studentId) {
+    const { lockers, students } = currentState();
+    const st = students.find(s => s.id === studentId);
+    lockers[num].status = 'occ'; lockers[num].studentId = studentId; st.locker = num; allocatingStudentId = null;
+    showToast('Armário ' + num + ' reservado para ' + st.name + '!');
+    render();
+    openCardSheet(num);
+  }
+
+  function releaseLocker(num) {
+    const { lockers, students } = currentState();
+    const l = lockers[num];
+    const st = students.find(s => s.id === l.studentId);
+    if (st) st.locker = null;
+    l.status = 'free'; l.studentId = null;
+    closeSheet();
+    showToast('Armário ' + num + ' liberado!');
+    render();
+  }
+
+  function openPinEdit(num) {
+    const l = currentState().lockers[num];
+    openSheet(`
+      <div class="sheet-head"><h3>Senha do Armário ${num}</h3><button class="close-btn" onclick="closeSheet()">✕</button></div>
+      <p style="font-size:14px;color:var(--ink-secondary)">Digite os 4 números do cadeado físico:</p>
+      <input id="pinField" class="pin-input" style="width:100%;font-size:26px;margin-bottom:12px" maxlength="4" inputmode="numeric" value="${l.pin}" placeholder="0000" />
+      <button class="btn-main" style="width:100%" onclick="savePin(${num})">Salvar senha</button>
+    `);
+  }
+
+  function savePin(num) {
+    const val = document.getElementById('pinField').value.replace(/\D/g, '');
+    if (val.length !== 4) { showToast('A senha precisa ter exatamente 4 números.'); return; }
+    const l = currentState().lockers[num];
+    l.pin = val;
+    showToast('Senha atualizada!');
+    if (l.status === 'occ') openCardSheet(num);
+    else { closeSheet(); render(); }
+  }
+
+  function openCardSheet(num) {
+    const u = currentUnit();
+    const { lockers, students } = currentState();
+    const l = lockers[num];
+    const st = students.find(s => s.id === l.studentId) || { name: 'Aluno de exemplo' };
+    if (!l.pin) {
+      openSheet(`
+        <div class="sheet-head"><h3>Cadastre a senha primeiro</h3><button class="close-btn" onclick="closeSheet()">✕</button></div>
+        <p style="font-size:14px;color:var(--ink-secondary)">O armário <strong>${num}</strong> ainda está sem senha de 4 dígitos. Cadastre agora para liberar o Cartão de Senha.</p>
+        <input id="pinField" class="pin-input" style="width:100%;font-size:26px;margin-bottom:12px" maxlength="4" inputmode="numeric" placeholder="0000" />
+        <button class="btn-main" style="width:100%" onclick="savePin(${num})">Salvar senha e gerar cartão</button>
+      `);
+      return;
+    }
+    openSheet(`
+      <div class="sheet-head"><h3>Cartão de Senha</h3><button class="close-btn" onclick="closeSheet()">✕</button></div>
+      <div class="card-preview">
+        <div class="card-preview-head">
+          <div class="brand">Mundo dos Escaninhos</div>
+          <div class="unit">${u.institution} — ${u.unit}</div>
+        </div>
+        <div class="card-preview-body">
+          <div class="card-student">${st.name}</div>
+          <div class="card-sector">${l.sector}</div>
+          <div class="card-grid">
+            <div class="card-box"><small>Escaninho</small><strong>${String(num).padStart(2,'0')}</strong></div>
+            <div class="card-box pin"><small>Senha</small><strong>${l.pin}</strong></div>
+          </div>
+          <div class="card-tip">Guarde esta imagem. Em caso de dúvida com o cadeado, chame o suporte Mundo dos Escaninhos no WhatsApp.</div>
+        </div>
+      </div>
+      <div style="display:grid;gap:8px">
+        <button class="btn-main" onclick="showToast('Abrindo compartilhamento do WhatsApp...')">Compartilhar no WhatsApp</button>
+        <button class="btn-sec" onclick="showToast('Imagem do cartão baixada!')">Baixar imagem</button>
+      </div>
+    `);
+  }
+
+  function openReportSheet() {
+    const u = currentUnit();
+    const allocated = currentState().students.filter(s => s.locker);
+    const text = allocated.map(s => `${s.name} | ${s.grade} | ${s.shift} | Escaninho ${s.locker}`).join('\n');
+    openSheet(`
+      <div class="sheet-head"><h3>Lista — ${u.unit}</h3><button class="close-btn" onclick="closeSheet()">✕</button></div>
+      <p style="font-size:13px;color:var(--ink-secondary);margin-top:0">${u.institution} · Nome · Série · Turno · Nº do Escaninho</p>
+      <pre style="background:var(--surface-base);border:1px solid var(--border-strong);border-radius:10px;padding:10px;font-size:12px;overflow:auto">${text || 'Nenhum aluno alocado nesta unidade ainda.'}</pre>
+      <div style="display:grid;gap:8px">
+        <button class="btn-main" onclick="showToast('Lista copiada!')">Copiar lista</button>
+        <button class="btn-sec" onclick="showToast('Arquivo CSV exportado!')">Exportar planilha (CSV)</button>
+      </div>
+    `);
+  }
+
+  document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  document.getElementById('stateSelect').addEventListener('change', e => { uiState = e.target.value; render(); });
+  document.getElementById('vpMobile').addEventListener('click', () => {
+    document.getElementById('shell').classList.remove('desktop');
+    document.getElementById('vpMobile').classList.add('active');
+    document.getElementById('vpDesktop').classList.remove('active');
+  });
+  document.getElementById('vpDesktop').addEventListener('click', () => {
+    document.getElementById('shell').classList.add('desktop');
+    document.getElementById('vpDesktop').classList.add('active');
+    document.getElementById('vpMobile').classList.remove('active');
+  });
+  document.getElementById('syncBtn').addEventListener('click', () => showToast('Planilha de 2027 sincronizada!'));
+  document.getElementById('sheetBackdrop').addEventListener('click', e => { if (e.target.id === 'sheetBackdrop') closeSheet(); });
+
+  render();
+</script>
+</body>
+</html>

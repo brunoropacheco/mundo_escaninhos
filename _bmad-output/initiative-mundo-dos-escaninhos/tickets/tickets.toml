@@ -1,11 +1,11 @@
-# Épicos da iniciativa Sistema de Gestão — Mundo dos Escaninhos (adotados verbatim do Epic map do PRD)
+# Épicos da iniciativa Sistema de Gestão — Mundo dos Escaninhos (adotados verbatim do Epic map do PRD v1.5.0)
 # A ordem das tabelas define a ordem de construção.
 
 [[epic]]
 id = 1
 slug = "epic-e01-acesso-escolas-sync"
-title = "E01: Acesso, Escolas e Sincronização com Google Sheets"
-description = "A gerente entra com conta Google autorizada no PWA publicado no Railway (Dockerfile + PostgreSQL + modo offline somente leitura), com a base física das 3 escolas, setores e 192 escaninhos/escola (incluindo campos de senha/manutenção e tabela base de alocações) criada e os cadastros de 2027 sincronizados em modo somente leitura."
+title = "E01: Acesso, Unidades e Sincronização com Google Sheets"
+description = "A gerente entra com conta Google autorizada no PWA publicado no Railway (Dockerfile + PostgreSQL + shell offline somente leitura com seletor em 2 linhas das 6 unidades ativas e aviso âmbar de sync parcial), com o catálogo técnico das 7 unidades (6 ativas = 656 escaninhos com campos padlock_pin e manutenção + Unidade Buritis em pending_setup oculta na UI), padronização Unidade Única/Setor Único, locker_blocks configuráveis (4x4 e 2x4), valor anual de referência em centavos, tabela base de alocações com unicidade por unidade e sincronização somente leitura de 2027 por Colégio + Unidade."
 covers = ["CAP-1"]
 okrs = ["OKR-1", "OKR-3"]
 
@@ -13,22 +13,22 @@ okrs = ["OKR-1", "OKR-3"]
 id = 2
 slug = "epic-e02-gestao-alunos-pagamentos"
 title = "E02: Gestão de Alunos, Pagamentos e Relatório Escolar"
-description = "A gerente consulta o mini-dashboard por escola, filtra alunos, confirma pagamentos (com guarda B1 contra desmarcação com armário ativo), acompanha a fila Pagos sem Armário, abre WhatsApp e copia ou exporta a lista escolar com ganchos no card do aluno para alocação e cartão."
+description = "A gerente opera qualquer unidade ativa no seletor em 2 linhas, consulta o mini-dashboard e o valor anual de referência (somente visual no topo e em cards Pendente), filtra alunos, confirma pagamentos (com guarda B1 contra desmarcação com armário ativo), acompanha a fila Pagos sem Armário, abre WhatsApp e copia ou exporta a lista escolar por unidade com ganchos no card do aluno para alocação e cartão."
 covers = ["CAP-2"]
 okrs = ["OKR-1", "OKR-2"]
 after = [
-  { epic = 1, needs = "sessão autenticada, shell PWA offline somente leitura, escolas/setores/192 escaninhos físicos, tabela base de alocações e alunos 2027 sincronizados" },
+  { epic = 1, needs = "sessão autenticada, shell PWA offline somente leitura (com seletor em 2 linhas das 6 unidades ativas e aviso âmbar de sync parcial), catálogo das 7 unidades (preço de referência em centavos, setores, blocos e 656 escaninhos ativos), tabela base de alocações e alunos 2027 sincronizados" },
 ]
 
 [[epic]]
 id = 3
 slug = "epic-e03-mapa-visual-alocacao"
 title = "E03: Mapa Visual de Escaninhos e Alocação"
-description = "A gerente aloca alunos pagos no mapa visual 4x4 por escola e setor, realiza trocas atômicas, libera armários (incluindo o atalho da regra B1) e gerencia manutenção sem conflitos, expondo os pontos de entrada pós-alocação e no sheet do armário para senhas e Cartão de Senha."
+description = "A gerente navega no mapa visual configurável (locker_blocks 4x4 e 2x4) pelos setores reais de qualquer unidade ativa (64 a 208 escaninhos, Setor Único padronizado, chips com contagem de livres, filtro Só livres e marcador ! a partir do campo padlock_pin), recebe o fluxo da fila Pagos sem Armário e do card do aluno para alocar alunos pagos respeitando unicidade por unidade, realiza trocas atômicas, libera armários (incluindo o atalho da regra B1) e gerencia manutenção sem conflitos, expondo os pontos de entrada pós-alocação/troca e no sheet do armário para senhas e Cartão de Senha."
 covers = ["CAP-3"]
 okrs = ["OKR-1", "OKR-2", "OKR-3"]
 after = [
-  { epic = 1, needs = "sessão autenticada, shell PWA offline somente leitura, grade física de 192 escaninhos/setores (com campo padlock_pin) e tabela base de alocações" },
+  { epic = 1, needs = "sessão autenticada, shell PWA offline somente leitura (com seletor das 6 unidades ativas), camada física configurável (setores, locker_blocks 4x4/2x4, 656 escaninhos ativos com padlock_pin e unicidade por unidade) e tabela base de alocações" },
   { epic = 2, needs = "status Pago confirmado nos alunos, fila Pagos sem Armário e guarda B1 no card de aluno" },
 ]
 
@@ -36,11 +36,11 @@ after = [
 id = 4
 slug = "epic-e04-senhas-cartao-whatsapp"
 title = "E04: Senhas dos Cadeados e Cartão de Senha para WhatsApp"
-description = "A gerente cadastra senhas de 4 dígitos vinculadas aos escaninhos físicos (em lista rápida e no mapa) e gera localmente o Cartão de Senha com Setor nos fluxos pós-alocação, sheet do armário e card do aluno para compartilhar no WhatsApp ou baixar."
+description = "A gerente cadastra senhas de 4 dígitos vinculadas aos escaninhos físicos por unidade e setor (em lista rápida e no mapa) e gera localmente em Canvas 2D o Cartão de Senha (com Empresa, Instituição + Unidade Escolar incluindo Unidade Única e Setor incluindo Setor Único) nos fluxos pós-alocação/troca, sheet do armário e card do aluno para compartilhar no WhatsApp ou baixar."
 covers = ["CAP-4"]
 okrs = ["OKR-2"]
 after = [
-  { epic = 1, needs = "sessão autenticada, shell PWA offline somente leitura e escaninhos físicos permanentes (campo padlock_pin) por escola e setor" },
+  { epic = 1, needs = "sessão autenticada, shell PWA offline somente leitura e escaninhos físicos permanentes (campo padlock_pin) por unidade e setor (incluindo Unidade Única e Setor Único)" },
   { epic = 2, needs = "card de aluno alocado para atalho direto ao Cartão de Senha" },
-  { epic = 3, needs = "alocação ativa no mapa e gatilhos pós-alocação e no sheet do armário" },
+  { epic = 3, needs = "alocação ativa no mapa e gatilhos pós-alocação/troca e no sheet do armário" },
 ]
