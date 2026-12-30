@@ -1,0 +1,3 @@
+- source_plan: `_bmad-output/initiative-mundo-dos-escaninhos/tickets/epic-e01-acesso-escolas-sync/tickets/story-acesso-google-protegido-catalogo-das-7-unidades-e-shell-pwa-plan.md`
+  summary: Generate or maintain Drizzle Kit snapshot (`drizzle/meta/0000_snapshot.json`) alongside `drizzle/meta/_journal.json` if future stories use `drizzle-kit generate` instead of handcrafted SQL migrations.
+  evidence: Verified in Story 1.1 review (blind-hunter #7): `drizzle/meta/_journal.json` is sufficient for Drizzle runtime `migrate()`, but `drizzle-kit generate` expects a baseline snapshot file to diff future schema changes.
