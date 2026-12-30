@@ -15,6 +15,7 @@ companions:
   - "_bmad-output/ux-system-mundo-dos-escaninhos/mockups/sistema-escaninhos.html"
   - "_bmad-output/arch-spine-mundo-dos-escaninhos/arch-spine-mundo-dos-escaninhos.md"
 after: []
+status: done
 refined: true
 risk: high
 ---
@@ -104,4 +105,5 @@ A gerente acessa o sistema publicado em HTTPS no celular com sua conta Google au
 - Decision (2026-12-30): Usuário aprovou pular `prd-epic`, `ux-epic` e `arch-epic` para `E01` (opção 1A), usando diretamente os contratos de sistema `v1.5.0`/`v1.1.0` já fechados e as 21 colunas oficiais geradas por `scripts/google-forms/gerar-formulario-2027.gs`.
 - Decision (2026-12-30): Os 21 cabeçalhos/opções de `OQ-2` ficaram fechados em `scripts/google-forms/gerar-formulario-2027.gs`; o provisionamento do ID real da planilha, do e-mail autorizado da gerente e das credenciais Google Cloud/Railway (`ARCH-OQ-1`) segue rastreado como passos `hitl: true` em `S1` e `S2`.
 - Decision (2026-12-30): Sequenciamento `S1 → S2` — `S1` funda deploy Railway/Dockerfile, schema físico/anual (`school_units`, `sectors`, `locker_blocks`, `lockers`, `students`, `allocations`), allowlist Google e shell PWA (com gatilho `Sincronizar`); `S2` acopla a leitura somente leitura do Google Sheets 2027 e a suíte de validação de integridade sobre essa base.
+- Decision (2026-12-30): Usuário aprovou fechar o épico `E01` sem retrospectiva (`1A`), marcando `1.1`, `1.2` e `E01` como `done` após validação das 15 exigências (`E01-REQ-01..15`), invariantes (`INV-1`, `INV-2`, `INV-4`, `INV-10`) e 47/47 testes Vitest.
 - Open question: (OQ-1 / UX-OQ-1) Definir os setores e blocos da `Unidade Buritis` (`Em implantação`) e confirmar o formato/localização dos +4 armários previstos em `Unidade Nova Lima Belvedere` (estimados em 4 blocos de 8 = 32 escaninhos) (owner: Gerente; entra via migration técnica posterior, não bloqueando o lançamento das 6 unidades ativas).

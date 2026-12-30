@@ -3,7 +3,7 @@ title: 'Sincronização somente leitura do Google Sheets 2027 por Colégio e Uni
 type: feature
 ticket: '2'
 created: '2026-12-30'
-status: built
+status: done
 baseline_revision: '5b80f7eb22a85f323966ef54289241c1f8b88da1'
 route: full
 route_source: pinned

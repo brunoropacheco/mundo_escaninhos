@@ -3,7 +3,7 @@ title: 'Acesso Google protegido, catálogo das 7 unidades e shell PWA no Railway
 type: feature
 ticket: '1'
 created: '2026-12-30'
-status: built
+status: done
 baseline_revision: 'fe15385bd3cd58abeb70166a18a4340da22ec2c7'
 route: full
 route_source: pinned
