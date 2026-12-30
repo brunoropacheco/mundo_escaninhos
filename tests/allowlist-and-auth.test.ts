@@ -26,6 +26,7 @@ vi.mock('@/modules/auth/auth', async (importOriginal) => {
 
 vi.mock('@/modules/schools/queries', () => ({
   getActiveSchoolUnits: vi.fn(),
+  getSyncedStudentsOverview: vi.fn(),
 }));
 
 import { auth, authConfig, evaluateGoogleSignIn } from '@/modules/auth/auth';
@@ -34,8 +35,9 @@ import {
   requireManagerSession,
   validateSession,
 } from '@/modules/auth/guard';
-import { getActiveSchoolUnits } from '@/modules/schools/queries';
+import { getActiveSchoolUnits, getSyncedStudentsOverview } from '@/modules/schools/queries';
 import { evaluateProxyRequest } from '@/proxy';
+import { syncGoogleSheetsAction } from '@app/(app)/actions';
 import AuthenticatedAppLayout from '@app/(app)/layout';
 import HomePage from '@app/page';
 import { GET as healthGet } from '@app/api/health/route';
@@ -214,6 +216,28 @@ describe('Allowlist e autenticação fail-closed (E01-REQ-01..03, INV-1, INV-2)'
     await expect(HomePage()).rejects.toThrow('NEXT_REDIRECT:/login?reason=expired');
 
     expect(getActiveSchoolUnits).not.toHaveBeenCalled();
+    expect(getSyncedStudentsOverview).not.toHaveBeenCalled();
+  });
+
+  it('passa initialSyncedAt, initialStudentCounts e onSync=syncGoogleSheetsAction no AuthenticatedAppLayout autenticado', async () => {
+    process.env.AUTHORIZED_MANAGER_EMAILS = 'gerente@escola.com';
+    vi.mocked(auth).mockResolvedValueOnce({
+      user: { email: 'gerente@escola.com', name: 'Daniela' },
+      expires: new Date(Date.now() + 60_000).toISOString(),
+    } as never);
+    vi.mocked(getActiveSchoolUnits).mockResolvedValueOnce([]);
+    vi.mocked(getSyncedStudentsOverview).mockResolvedValueOnce({
+      countsByActiveUnitId: { 'unit-1': 5 },
+      lastSyncedAt: '2027-01-15T12:14:00.000Z',
+    });
+
+    const element = await AuthenticatedAppLayout({ children: null });
+    expect(element.props).toMatchObject({
+      units: [],
+      initialSyncedAt: '2027-01-15T12:14:00.000Z',
+      initialStudentCounts: { 'unit-1': 5 },
+      onSync: syncGoogleSheetsAction,
+    });
   });
 
   it('retorna 401 sem PII em APIs autenticadas quando sem sessão ou e-mail removido da allowlist', async () => {

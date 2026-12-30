@@ -11,9 +11,13 @@ import SenhasPage from '@app/(app)/senhas/page';
 import LoginPage from '@app/login/page';
 
 let mockPathname = '/alunos';
+const mockRouterReplace = vi.fn();
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mockPathname,
+  useRouter: () => ({
+    replace: mockRouterReplace,
+  }),
 }));
 
 vi.mock('@app/login/actions', () => ({
@@ -152,6 +156,7 @@ function setNavigatorOnline(value: boolean) {
 describe('Shell PWA, seletor de unidade, modo offline e tela /login (E01-REQ-02, E01-REQ-03, E01-REQ-07, E01-REQ-08)', () => {
   beforeEach(() => {
     mockPathname = '/alunos';
+    mockRouterReplace.mockReset();
     window.localStorage.clear();
     setNavigatorOnline(true);
   });
@@ -397,5 +402,244 @@ describe('Shell PWA, seletor de unidade, modo offline e tela /login (E01-REQ-02,
       screen.getByText('Não foi possível concluir o login com o Google. Tente novamente.')
     ).toBeInTheDocument();
     expect(screen.queryByText('Entre novamente para continuar')).not.toBeInTheDocument();
+  });
+
+  it('aciona sincronização real com estado Sincronizando..., exibe horário America/Sao_Paulo, contagem da unidade ativa e banner âmbar em divergência parcial (E01-REQ-10, E01-REQ-13)', async () => {
+    let resolveSync!: (value: {
+      ok: true;
+      data: {
+        cycleYear: number;
+        syncedAt: string;
+        totalRowsRead: number;
+        importedCount: number;
+        insertedCount: number;
+        updatedCount: number;
+        unmatchedCount: number;
+        invalidRowCount: number;
+        activeUnitCounts: Record<string, number>;
+      };
+    }) => void;
+
+    const onSync = vi.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSync = resolve;
+        })
+    );
+
+    render(
+      <OfflineProvider>
+        <AppShell units={MOCK_ACTIVE_UNITS} onSync={onSync}>
+          <AlunosPage />
+        </AppShell>
+      </OfflineProvider>
+    );
+
+    const headerSync = screen.getByRole('button', { name: /↻ Sincronizar/i });
+    fireEvent.click(headerSync);
+
+    expect(headerSync).toBeDisabled();
+    expect(headerSync).toHaveTextContent('Sincronizando...');
+    expect(onSync).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveSync({
+        ok: true,
+        data: {
+          cycleYear: 2027,
+          // 12:14 UTC => 09:14 em America/Sao_Paulo
+          syncedAt: '2027-01-15T12:14:00.000Z',
+          totalRowsRead: 5,
+          importedCount: 3,
+          insertedCount: 3,
+          updatedCount: 0,
+          unmatchedCount: 2,
+          invalidRowCount: 0,
+          activeUnitCounts: {
+            'u-csa': 3,
+            'u-floresta': 0,
+          },
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Atualizado 09:14/i)).toBeInTheDocument();
+    });
+
+    // Banner âmbar exato da matriz (E01-REQ-13)
+    expect(
+      screen.getByText(
+        '2 cadastros da planilha não reconhecem a unidade. Verifique Colégio e Unidade.'
+      )
+    ).toBeInTheDocument();
+
+    // Contagem neutra na aba Alunos sem expor Buritis ou PII
+    expect(screen.getByText('3 alunos sincronizados nesta unidade')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('Buritis');
+  });
+
+  it('exibe faixa vermelha com Tentar novamente preservando horário/contagem anteriores em caso de falha e recupera ao tentar novamente (E01-REQ-14)', async () => {
+    const onSync = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        code: 'SHEETS_TIMEOUT',
+        message: 'Não foi possível atualizar a planilha. Dados anteriores preservados.',
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          cycleYear: 2027,
+          syncedAt: '2027-01-15T13:45:00.000Z',
+          totalRowsRead: 4,
+          importedCount: 4,
+          insertedCount: 1,
+          updatedCount: 3,
+          unmatchedCount: 0,
+          invalidRowCount: 0,
+          activeUnitCounts: { 'u-csa': 4 },
+        },
+      });
+
+    render(
+      <OfflineProvider>
+        <AppShell
+          units={MOCK_ACTIVE_UNITS}
+          initialSyncedAt="2027-01-15T12:14:00.000Z"
+          initialStudentCounts={{ 'u-csa': 3 }}
+          onSync={onSync}
+        >
+          <AlunosPage />
+        </AppShell>
+      </OfflineProvider>
+    );
+
+    expect(screen.getByText(/Atualizado 09:14/i)).toBeInTheDocument();
+    expect(screen.getByText('3 alunos sincronizados nesta unidade')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /↻ Sincronizar/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Não foi possível atualizar a planilha. Dados anteriores preservados.'
+      );
+    });
+
+    // Dados anteriores preservados
+    expect(screen.getByText(/Atualizado 09:14/i)).toBeInTheDocument();
+    expect(screen.getByText('3 alunos sincronizados nesta unidade')).toBeInTheDocument();
+
+    // Botão Tentar novamente dispara retry e limpa a faixa vermelha ao recuperar
+    const retryBtn = screen.getByRole('button', { name: 'Tentar novamente' });
+    expect(retryBtn.className).toContain('min-h-[48px]');
+    fireEvent.click(retryBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByText(/Atualizado 10:45/i)).toBeInTheDocument();
+      expect(screen.getByText('4 alunos sincronizados nesta unidade')).toBeInTheDocument();
+    });
+    expect(onSync).toHaveBeenCalledTimes(2);
+  });
+
+  it('trata rejeição de onSync em Sincronizar agora, dedupa duplo clique rápido, exibe aviso de invalidRowCount e redireciona em UNAUTHORIZED limpando caches', async () => {
+    const deleteSpy = vi.fn().mockResolvedValue(true);
+    const keysSpy = vi.fn().mockResolvedValue(['mundo-escaninhos-readonly-v1']);
+    Object.defineProperty(window, 'caches', {
+      configurable: true,
+      value: { keys: keysSpy, delete: deleteSpy },
+    });
+
+    // 1. Duplo clique rápido síncrono dispara onSync apenas 1 vez e trata promessa rejeitada no botão "Sincronizar agora"
+    let rejectFirst!: (err: Error) => void;
+    const onSync = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectFirst = reject;
+          })
+      )
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          cycleYear: 2027,
+          syncedAt: '2027-01-15T14:00:00.000Z',
+          totalRowsRead: 4,
+          importedCount: 3,
+          insertedCount: 3,
+          updatedCount: 0,
+          unmatchedCount: 0,
+          invalidRowCount: 1,
+          activeUnitCounts: { 'u-csa': 3 },
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        code: 'UNAUTHORIZED',
+        message: 'Entre novamente para continuar.',
+      });
+
+    const { rerender } = render(
+      <OfflineProvider>
+        <AppShell units={MOCK_ACTIVE_UNITS} onSync={onSync}>
+          <AlunosPage />
+        </AppShell>
+      </OfflineProvider>
+    );
+
+    const alunosSyncBtn = screen.getByRole('button', { name: 'Sincronizar agora' });
+    fireEvent.click(alunosSyncBtn);
+    fireEvent.click(alunosSyncBtn);
+    expect(onSync).toHaveBeenCalledTimes(1);
+    expect(alunosSyncBtn).toHaveAttribute('aria-busy', 'true');
+
+    await act(async () => {
+      rejectFirst(new Error('network crash'));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Não foi possível atualizar a planilha. Dados anteriores preservados.'
+      );
+      expect(alunosSyncBtn).toHaveAttribute('aria-busy', 'false');
+    });
+
+    // 2. Sucesso com invalidRowCount > 0 mostra aviso âmbar conciso sem PII
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          '1 cadastro da planilha possui dados obrigatórios incompletos ou telefone inválido e foi ignorado.'
+        )
+      ).toBeInTheDocument();
+      expect(screen.getByText('3 alunos sincronizados nesta unidade')).toBeInTheDocument();
+    });
+
+    // 3. Atualização de props initialSyncedAt / initialStudentCounts sincroniza estado no refresh
+    rerender(
+      <OfflineProvider>
+        <AppShell
+          units={MOCK_ACTIVE_UNITS}
+          initialSyncedAt="2027-01-15T15:30:00.000Z"
+          initialStudentCounts={{ 'u-csa': 7 }}
+          onSync={onSync}
+        >
+          <AlunosPage />
+        </AppShell>
+      </OfflineProvider>
+    );
+    expect(screen.getByText(/Atualizado 12:30/i)).toBeInTheDocument();
+    expect(screen.getByText('7 alunos sincronizados nesta unidade')).toBeInTheDocument();
+
+    // 4. UNAUTHORIZED limpa caches offline e redireciona para /login?reason=expired sem mostrar "Tentar novamente"
+    fireEvent.click(screen.getByRole('button', { name: /↻ Sincronizar/i }));
+    await waitFor(() => {
+      expect(keysSpy).toHaveBeenCalled();
+      expect(deleteSpy).toHaveBeenCalledWith('mundo-escaninhos-readonly-v1');
+      expect(mockRouterReplace).toHaveBeenCalledWith('/login?reason=expired');
+    });
+    expect(screen.queryByRole('button', { name: 'Tentar novamente' })).not.toBeInTheDocument();
   });
 });

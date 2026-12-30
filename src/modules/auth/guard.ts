@@ -78,7 +78,12 @@ export async function requireApiManagerSession(): Promise<
           code: 'UNAUTHORIZED',
           message: UNAUTHORIZED_MESSAGE,
         },
-        { status: 401 }
+        {
+          status: 401,
+          headers: {
+            'Cache-Control': 'no-store',
+          },
+        }
       ),
     };
   }

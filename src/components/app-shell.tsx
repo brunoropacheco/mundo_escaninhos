@@ -1,21 +1,27 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
-import { formatPriceRefBrl } from '@/lib/format';
+import { formatPriceRefBrl, formatTimeSp } from '@/lib/format';
 import type { ActiveSchoolUnit } from '@/modules/schools/queries';
+import type { SyncSheetsResult } from '@/modules/sheets-sync/service';
 import { useOffline } from './offline-provider';
 import { UnitSelectorSheet } from './unit-selector-sheet';
 
 const STORAGE_UNIT_KEY = 'mundo_escaninhos_active_unit_slug';
+const DEFAULT_SYNC_ERROR_MESSAGE =
+  'Não foi possível atualizar a planilha. Dados anteriores preservados.';
+const EMPTY_STUDENT_COUNTS: Record<string, number> = {};
+
 const unitSelectionListeners = new Set<() => void>();
 
 function subscribeUnitSelection(callback: () => void): () => void {
@@ -58,19 +64,39 @@ function writeStoredUnitSlug(slug: string): void {
   unitSelectionListeners.forEach((listener) => listener());
 }
 
+function formatUnmatchedBannerMessage(unmatchedCount: number): string {
+  if (unmatchedCount === 1) {
+    return '1 cadastro da planilha não reconhece a unidade. Verifique Colégio e Unidade.';
+  }
+  return `${unmatchedCount} cadastros da planilha não reconhecem a unidade. Verifique Colégio e Unidade.`;
+}
+
+function formatInvalidRowBannerMessage(invalidRowCount: number): string {
+  if (invalidRowCount === 1) {
+    return '1 cadastro da planilha possui dados obrigatórios incompletos ou telefone inválido e foi ignorado.';
+  }
+  return `${invalidRowCount} cadastros da planilha possuem dados obrigatórios incompletos ou telefone inválido e foram ignorados.`;
+}
+
 interface AppShellContextValue {
   units: ActiveSchoolUnit[];
   activeUnit: ActiveSchoolUnit | null;
+  activeUnitStudentCount: number;
+  lastSyncedAt: string | null;
+  isSyncing: boolean;
   openUnitSelector: () => void;
-  triggerSyncFeedback: () => void;
+  triggerSync: () => Promise<void>;
   isOnline: boolean;
 }
 
 const AppShellContext = createContext<AppShellContextValue>({
   units: [],
   activeUnit: null,
+  activeUnitStudentCount: 0,
+  lastSyncedAt: null,
+  isSyncing: false,
   openUnitSelector: () => {},
-  triggerSyncFeedback: () => {},
+  triggerSync: async () => {},
   isOnline: true,
 });
 
@@ -86,12 +112,23 @@ const NAV_TABS = [
 
 interface AppShellProps {
   units: ActiveSchoolUnit[];
+  initialSyncedAt?: string | null;
+  initialStudentCounts?: Record<string, number>;
+  onSync?: () => Promise<SyncSheetsResult>;
   onSignOut?: () => Promise<void>;
   children: React.ReactNode;
 }
 
-export function AppShell({ units, onSignOut, children }: AppShellProps) {
+export function AppShell({
+  units,
+  initialSyncedAt = null,
+  initialStudentCounts = EMPTY_STUDENT_COUNTS,
+  onSync,
+  onSignOut,
+  children,
+}: AppShellProps) {
   const pathname = usePathname() ?? '/alunos';
+  const router = useRouter();
   const { isOnline, clearOfflineCaches } = useOffline();
   const storedSlug = useSyncExternalStore(
     subscribeUnitSelection,
@@ -102,6 +139,24 @@ export function AppShell({ units, onSignOut, children }: AppShellProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const syncingRef = useRef(false);
+  const [syncedOverride, setSyncedOverride] = useState<{
+    forInitialSyncedAt: string | null;
+    forInitialCounts: Record<string, number>;
+    syncedAt: string;
+    studentCounts: Record<string, number>;
+  } | null>(null);
+  const [syncErrorMessage, setSyncErrorMessage] = useState<string | null>(null);
+  const [unmatchedCount, setUnmatchedCount] = useState(0);
+  const [invalidRowCount, setInvalidRowCount] = useState(0);
+
+  const hasActiveOverride =
+    syncedOverride !== null &&
+    syncedOverride.forInitialSyncedAt === initialSyncedAt &&
+    syncedOverride.forInitialCounts === initialStudentCounts;
+  const lastSyncedAt = hasActiveOverride ? syncedOverride.syncedAt : initialSyncedAt;
+  const studentCounts = hasActiveOverride ? syncedOverride.studentCounts : initialStudentCounts;
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -112,6 +167,7 @@ export function AppShell({ units, onSignOut, children }: AppShellProps) {
   const effectiveSlug =
     storedSlug && units.some((unit) => unit.slug === storedSlug) ? storedSlug : fallbackSlug;
   const activeUnit = units.find((unit) => unit.slug === effectiveSlug) ?? units[0] ?? null;
+  const activeUnitStudentCount = activeUnit ? (studentCounts[activeUnit.id] ?? 0) : 0;
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
@@ -127,12 +183,50 @@ export function AppShell({ units, onSignOut, children }: AppShellProps) {
     [showToast]
   );
 
-  const triggerSyncFeedback = useCallback(() => {
-    if (!isOnline) {
+  const triggerSync = useCallback(async () => {
+    if (!isOnline || syncingRef.current || !onSync) {
       return;
     }
-    showToast('Sincronização com a planilha será ativada na próxima etapa.');
-  }, [isOnline, showToast]);
+
+    syncingRef.current = true;
+    setIsSyncing(true);
+    setSyncErrorMessage(null);
+
+    try {
+      const result = await onSync();
+
+      if (result.ok) {
+        setSyncedOverride({
+          forInitialSyncedAt: initialSyncedAt,
+          forInitialCounts: initialStudentCounts,
+          syncedAt: result.data.syncedAt,
+          studentCounts: result.data.activeUnitCounts,
+        });
+        setUnmatchedCount(result.data.unmatchedCount);
+        setInvalidRowCount(result.data.invalidRowCount);
+        setSyncErrorMessage(null);
+        showToast(`Planilha atualizada às ${formatTimeSp(result.data.syncedAt)}`);
+      } else if (result.code === 'UNAUTHORIZED') {
+        await clearOfflineCaches();
+        router.replace('/login?reason=expired');
+      } else {
+        setSyncErrorMessage(result.message || DEFAULT_SYNC_ERROR_MESSAGE);
+      }
+    } catch {
+      setSyncErrorMessage(DEFAULT_SYNC_ERROR_MESSAGE);
+    } finally {
+      syncingRef.current = false;
+      setIsSyncing(false);
+    }
+  }, [
+    clearOfflineCaches,
+    initialStudentCounts,
+    initialSyncedAt,
+    isOnline,
+    onSync,
+    router,
+    showToast,
+  ]);
 
   const handleSignOut = useCallback(async () => {
     if (!onSignOut || signingOut || !isOnline) return;
@@ -160,8 +254,11 @@ export function AppShell({ units, onSignOut, children }: AppShellProps) {
       value={{
         units,
         activeUnit,
+        activeUnitStudentCount,
+        lastSyncedAt,
+        isSyncing,
         openUnitSelector: () => setSheetOpen(true),
-        triggerSyncFeedback,
+        triggerSync,
         isOnline,
       }}
     >
@@ -186,7 +283,10 @@ export function AppShell({ units, onSignOut, children }: AppShellProps) {
                     {activeUnit.unitName}
                   </span>
                 </span>
-                <span aria-hidden="true" className="shrink-0 text-[15px] font-bold text-[var(--ink-secondary)]">
+                <span
+                  aria-hidden="true"
+                  className="shrink-0 text-[15px] font-bold text-[var(--ink-secondary)]"
+                >
                   ▾
                 </span>
               </button>
@@ -198,12 +298,13 @@ export function AppShell({ units, onSignOut, children }: AppShellProps) {
 
             <button
               type="button"
-              onClick={triggerSyncFeedback}
-              disabled={!isOnline}
-              aria-disabled={!isOnline}
+              onClick={triggerSync}
+              disabled={!isOnline || isSyncing}
+              aria-disabled={!isOnline || isSyncing}
+              aria-busy={isSyncing}
               className="min-h-[48px] shrink-0 rounded-[8px] border border-[var(--brand-border)] bg-[var(--brand-soft)] px-3.5 text-[14px] font-bold text-[var(--brand-primary)] transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
             >
-              ↻ Sincronizar
+              {isSyncing ? 'Sincronizando...' : '↻ Sincronizar'}
             </button>
 
             {onSignOut ? (
@@ -220,7 +321,7 @@ export function AppShell({ units, onSignOut, children }: AppShellProps) {
             ) : null}
           </div>
 
-          {/* Faixa de valor anual de referência (somente conferência visual, AD-4) */}
+          {/* Faixa de valor anual de referência e horário de atualização (AD-4, E01-REQ-10) */}
           {activeUnit ? (
             <div className="border-t border-[var(--border-strong)] bg-[var(--surface-raised)]">
               <div className="mx-auto flex w-full max-w-[1040px] flex-wrap items-center justify-between gap-2 px-[14px] py-2">
@@ -232,8 +333,48 @@ export function AppShell({ units, onSignOut, children }: AppShellProps) {
                   /ano
                 </span>
                 <span className="text-[13px] font-medium text-[var(--ink-secondary)]">
-                  {activeUnit.totalLockers} escaninhos · {sectorSummary}
+                  {lastSyncedAt
+                    ? `Atualizado ${formatTimeSp(lastSyncedAt)} · ${activeUnit.totalLockers} escaninhos · ${sectorSummary}`
+                    : `${activeUnit.totalLockers} escaninhos · ${sectorSummary}`}
                 </span>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Faixa Vermelha de Erro de Sincronização (E01-REQ-14) */}
+          {syncErrorMessage ? (
+            <div
+              role="alert"
+              aria-live="assertive"
+              className="border-t border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-ink)]"
+            >
+              <div className="mx-auto flex w-full max-w-[1040px] flex-wrap items-center justify-between gap-2 px-[14px] py-2.5">
+                <span className="text-[13px] font-semibold">{syncErrorMessage}</span>
+                <button
+                  type="button"
+                  onClick={triggerSync}
+                  disabled={!isOnline || isSyncing}
+                  aria-disabled={!isOnline || isSyncing}
+                  className="min-h-[48px] shrink-0 rounded-[8px] bg-[var(--danger-ink)] px-3.5 text-[13px] font-bold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Tentar novamente
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Faixa Âmbar de Divergência Parcial / Linhas Incompletas (E01-REQ-13) */}
+          {!syncErrorMessage && (unmatchedCount > 0 || invalidRowCount > 0) ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="border-t border-[var(--locker-maintenance-border)] bg-[var(--locker-maintenance-bg)] text-[var(--locker-maintenance-ink)]"
+            >
+              <div className="mx-auto w-full max-w-[1040px] space-y-1 px-[14px] py-2.5 text-[13px] font-semibold">
+                {unmatchedCount > 0 ? <p>{formatUnmatchedBannerMessage(unmatchedCount)}</p> : null}
+                {invalidRowCount > 0 ? (
+                  <p>{formatInvalidRowBannerMessage(invalidRowCount)}</p>
+                ) : null}
               </div>
             </div>
           ) : null}
