@@ -1,0 +1,58 @@
+# Stories do épico E02: Gestão de Alunos, Pagamentos e Relatório Escolar
+# A ordem das tabelas define a ordem de construção.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Mini-Dashboard, listagem de alunos, filtros, busca e alerta de duplicidades"
+description = "Sobre o shell PWA e os cadastros 2027 sincronizados de E01, a gerente visualiza o mini-dashboard clicável na cromia global por unidade ativa, filtra e busca alunos sem expor Unidade Buritis, confere Setor Desejado, Altura e Valor ref. apenas em Pendente e identifica possíveis duplicidades, disponibilizando consultas, KPIs e cards de modules/students para a story 2."
+verify = "Na cromia global e tela Alunos de qualquer unidade ativa, os 3 KPIs exibem contagens reais e clicáveis, filtros de pagamento/alocação e busca por nome funcionam (com Limpar filtros no vazio), Valor ref. aparece só em Pendente, duplicidades recebem selo discreto e chamadas sem sessão retornam bloqueio sem PII."
+covers = ["E02-REQ-01", "E02-REQ-02", "E02-REQ-03", "E02-REQ-04", "E02-REQ-05"]
+okrs = ["OKR-1"]
+invariants = ["INV-1", "INV-2", "INV-5"]
+context = [
+  "_bmad-output/ux-system-mundo-dos-escaninhos/DESIGN.md",
+  "_bmad-output/ux-system-mundo-dos-escaninhos/EXPERIENCE.md",
+  "_bmad-output/ux-system-mundo-dos-escaninhos/mockups/sistema-escaninhos.html",
+  "_bmad-output/arch-spine-mundo-dos-escaninhos/arch-spine-mundo-dos-escaninhos.md",
+  "_bmad-output/prd-mundo-dos-escaninhos/prd-mundo-dos-escaninhos.md",
+]
+references = [
+  "design — _bmad-output/ux-system-mundo-dos-escaninhos/DESIGN.md, section Colors, Typography & Components",
+  "design — _bmad-output/ux-system-mundo-dos-escaninhos/EXPERIENCE.md, section Information Architecture, Component Patterns & State Patterns",
+  "design — _bmad-output/ux-system-mundo-dos-escaninhos/mockups/sistema-escaninhos.html",
+  "architecture — _bmad-output/arch-spine-mundo-dos-escaninhos/arch-spine-mundo-dos-escaninhos.md, section Invariants and decisions (AD-1, AD-2, AD-4, AD-5, AD-7)",
+  "prd — _bmad-output/prd-mundo-dos-escaninhos/prd-mundo-dos-escaninhos.md, section Epic map (E02) & Deferred decisions and risks",
+]
+after = ["1.1", "1.2"]
+hitl = false
+risk = "low"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Confirmação de pagamento com guarda B1, WhatsApp, ganchos e Lista Escolar"
+description = "Sobre os KPIs, consultas e cards da story 1, a gerente marca e reverte pagamentos no servidor (com guarda B1 impedindo desmarcar Pago quando há alocação ativa e bloqueio offline), abre conversa no WhatsApp (responsável ou aluno), aciona os ganchos Associar escaninho (só pagos) e Cartão de Senha (alocados), e copia ou exporta a Lista Escolar da unidade ativa. A usuária valida no celular o link wa.me e a cópia/exportação da lista."
+verify = "Marcar Pago persiste no PostgreSQL com toast, remove Valor ref., sobe Pagos sem Armário e libera Associar escaninho; tentar desmarcar Pago com armário ativo é bloqueado no servidor e UI pela regra B1; WhatsApp abre wa.me formatado; Lista p/ escola copia texto e exporta CSV da unidade ativa; e a suíte Vitest passa contra PostgreSQL."
+covers = ["E02-REQ-06", "E02-REQ-07", "E02-REQ-08", "E02-REQ-09", "E02-REQ-10"]
+okrs = ["OKR-1", "OKR-2"]
+invariants = ["INV-1", "INV-2", "INV-5"]
+context = [
+  "_bmad-output/ux-system-mundo-dos-escaninhos/DESIGN.md",
+  "_bmad-output/ux-system-mundo-dos-escaninhos/EXPERIENCE.md",
+  "_bmad-output/ux-system-mundo-dos-escaninhos/mockups/sistema-escaninhos.html",
+  "_bmad-output/arch-spine-mundo-dos-escaninhos/arch-spine-mundo-dos-escaninhos.md",
+  "_bmad-output/prd-mundo-dos-escaninhos/prd-mundo-dos-escaninhos.md",
+]
+references = [
+  "design — _bmad-output/ux-system-mundo-dos-escaninhos/DESIGN.md, section Colors & Components",
+  "design — _bmad-output/ux-system-mundo-dos-escaninhos/EXPERIENCE.md, section Key Flows & State Patterns",
+  "design — _bmad-output/ux-system-mundo-dos-escaninhos/mockups/sistema-escaninhos.html",
+  "architecture — _bmad-output/arch-spine-mundo-dos-escaninhos/arch-spine-mundo-dos-escaninhos.md, section Invariants and decisions (AD-2, AD-4, AD-5, AD-7)",
+  "prd — _bmad-output/prd-mundo-dos-escaninhos/prd-mundo-dos-escaninhos.md, section Epic map (E02) & Journeys",
+]
+after = [1]
+hitl = true
+risk = "medium"
+refine = true
