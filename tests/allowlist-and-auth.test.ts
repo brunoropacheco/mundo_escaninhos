@@ -29,6 +29,10 @@ vi.mock('@/modules/schools/queries', () => ({
   getSyncedStudentsOverview: vi.fn(),
 }));
 
+vi.mock('@/modules/students/queries', () => ({
+  getActiveUnitsKpis: vi.fn(),
+}));
+
 import { auth, authConfig, evaluateGoogleSignIn } from '@/modules/auth/auth';
 import {
   requireActionManagerSession,
@@ -36,6 +40,7 @@ import {
   validateSession,
 } from '@/modules/auth/guard';
 import { getActiveSchoolUnits, getSyncedStudentsOverview } from '@/modules/schools/queries';
+import { getActiveUnitsKpis } from '@/modules/students/queries';
 import { evaluateProxyRequest } from '@/proxy';
 import { syncGoogleSheetsAction } from '@app/(app)/actions';
 import AuthenticatedAppLayout from '@app/(app)/layout';
@@ -217,9 +222,10 @@ describe('Allowlist e autenticação fail-closed (E01-REQ-01..03, INV-1, INV-2)'
 
     expect(getActiveSchoolUnits).not.toHaveBeenCalled();
     expect(getSyncedStudentsOverview).not.toHaveBeenCalled();
+    expect(getActiveUnitsKpis).not.toHaveBeenCalled();
   });
 
-  it('passa initialSyncedAt, initialStudentCounts e onSync=syncGoogleSheetsAction no AuthenticatedAppLayout autenticado', async () => {
+  it('passa initialSyncedAt, initialStudentCounts, initialUnitKpis e onSync=syncGoogleSheetsAction no AuthenticatedAppLayout autenticado', async () => {
     process.env.AUTHORIZED_MANAGER_EMAILS = 'gerente@escola.com';
     vi.mocked(auth).mockResolvedValueOnce({
       user: { email: 'gerente@escola.com', name: 'Daniela' },
@@ -230,12 +236,28 @@ describe('Allowlist e autenticação fail-closed (E01-REQ-01..03, INV-1, INV-2)'
       countsByActiveUnitId: { 'unit-1': 5 },
       lastSyncedAt: '2027-01-15T12:14:00.000Z',
     });
+    vi.mocked(getActiveUnitsKpis).mockResolvedValueOnce({
+      'unit-1': {
+        schoolUnitId: 'unit-1',
+        freeLockersCount: 61,
+        paidUnallocatedCount: 3,
+        pendingPaymentCount: 2,
+      },
+    });
 
     const element = await AuthenticatedAppLayout({ children: null });
     expect(element.props).toMatchObject({
       units: [],
       initialSyncedAt: '2027-01-15T12:14:00.000Z',
       initialStudentCounts: { 'unit-1': 5 },
+      initialUnitKpis: {
+        'unit-1': {
+          schoolUnitId: 'unit-1',
+          freeLockersCount: 61,
+          paidUnallocatedCount: 3,
+          pendingPaymentCount: 2,
+        },
+      },
       onSync: syncGoogleSheetsAction,
     });
   });

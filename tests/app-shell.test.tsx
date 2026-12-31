@@ -4,19 +4,25 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '@/components/app-shell';
 import { OfflineProvider } from '@/components/offline-provider';
+import { StudentsListView } from '@/components/students-list-view';
 import type { ActiveSchoolUnit } from '@/modules/schools/queries';
-import AlunosPage from '@app/(app)/alunos/page';
 import MapaPage from '@app/(app)/mapa/page';
 import SenhasPage from '@app/(app)/senhas/page';
 import LoginPage from '@app/login/page';
 
 let mockPathname = '/alunos';
+let mockSearchParams = new URLSearchParams();
 const mockRouterReplace = vi.fn();
+const mockRouterPush = vi.fn();
+const mockRouterRefresh = vi.fn();
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mockPathname,
+  useSearchParams: () => mockSearchParams,
   useRouter: () => ({
     replace: mockRouterReplace,
+    push: mockRouterPush,
+    refresh: mockRouterRefresh,
   }),
 }));
 
@@ -156,7 +162,10 @@ function setNavigatorOnline(value: boolean) {
 describe('Shell PWA, seletor de unidade, modo offline e tela /login (E01-REQ-02, E01-REQ-03, E01-REQ-07, E01-REQ-08)', () => {
   beforeEach(() => {
     mockPathname = '/alunos';
+    mockSearchParams = new URLSearchParams();
     mockRouterReplace.mockReset();
+    mockRouterPush.mockReset();
+    mockRouterRefresh.mockReset();
     window.localStorage.clear();
     setNavigatorOnline(true);
   });
@@ -170,7 +179,7 @@ describe('Shell PWA, seletor de unidade, modo offline e tela /login (E01-REQ-02,
     render(
       <OfflineProvider>
         <AppShell units={MOCK_ACTIVE_UNITS}>
-          <AlunosPage />
+          <StudentsListView initialStudents={[]} />
         </AppShell>
       </OfflineProvider>
     );
@@ -292,7 +301,7 @@ describe('Shell PWA, seletor de unidade, modo offline e tela /login (E01-REQ-02,
     render(
       <OfflineProvider>
         <AppShell units={singleNamedSectorUnit}>
-          <AlunosPage />
+          <StudentsListView initialStudents={[]} />
         </AppShell>
       </OfflineProvider>
     );
@@ -308,7 +317,7 @@ describe('Shell PWA, seletor de unidade, modo offline e tela /login (E01-REQ-02,
     render(
       <OfflineProvider>
         <AppShell units={MOCK_ACTIVE_UNITS} onSignOut={onSignOut}>
-          <AlunosPage />
+          <StudentsListView initialStudents={[]} />
         </AppShell>
       </OfflineProvider>
     );
@@ -352,7 +361,7 @@ describe('Shell PWA, seletor de unidade, modo offline e tela /login (E01-REQ-02,
     render(
       <OfflineProvider>
         <AppShell units={MOCK_ACTIVE_UNITS} onSignOut={onSignOut}>
-          <AlunosPage />
+          <StudentsListView initialStudents={[]} />
         </AppShell>
       </OfflineProvider>
     );
@@ -430,7 +439,7 @@ describe('Shell PWA, seletor de unidade, modo offline e tela /login (E01-REQ-02,
     render(
       <OfflineProvider>
         <AppShell units={MOCK_ACTIVE_UNITS} onSync={onSync}>
-          <AlunosPage />
+          <StudentsListView initialStudents={[]} />
         </AppShell>
       </OfflineProvider>
     );
@@ -474,8 +483,9 @@ describe('Shell PWA, seletor de unidade, modo offline e tela /login (E01-REQ-02,
       )
     ).toBeInTheDocument();
 
-    // Contagem neutra na aba Alunos sem expor Buritis ou PII
+    // Contagem neutra na aba Alunos sem expor Buritis ou PII e refresh do App Router disparado
     expect(screen.getByText('3 alunos sincronizados nesta unidade')).toBeInTheDocument();
+    expect(mockRouterRefresh).toHaveBeenCalledTimes(1);
     expect(document.body).not.toHaveTextContent('Buritis');
   });
 
@@ -510,7 +520,7 @@ describe('Shell PWA, seletor de unidade, modo offline e tela /login (E01-REQ-02,
           initialStudentCounts={{ 'u-csa': 3 }}
           onSync={onSync}
         >
-          <AlunosPage />
+          <StudentsListView initialStudents={[]} />
         </AppShell>
       </OfflineProvider>
     );
@@ -584,7 +594,7 @@ describe('Shell PWA, seletor de unidade, modo offline e tela /login (E01-REQ-02,
     const { rerender } = render(
       <OfflineProvider>
         <AppShell units={MOCK_ACTIVE_UNITS} onSync={onSync}>
-          <AlunosPage />
+          <StudentsListView initialStudents={[]} />
         </AppShell>
       </OfflineProvider>
     );
@@ -626,7 +636,7 @@ describe('Shell PWA, seletor de unidade, modo offline e tela /login (E01-REQ-02,
           initialStudentCounts={{ 'u-csa': 7 }}
           onSync={onSync}
         >
-          <AlunosPage />
+          <StudentsListView initialStudents={[]} />
         </AppShell>
       </OfflineProvider>
     );

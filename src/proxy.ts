@@ -42,7 +42,12 @@ export function evaluateProxyRequest(
           code: 'UNAUTHORIZED',
           message: UNAUTHORIZED_MESSAGE,
         },
-        { status: 401 }
+        {
+          status: 401,
+          headers: {
+            'Cache-Control': 'no-store',
+          },
+        }
       );
     }
     return NextResponse.next();

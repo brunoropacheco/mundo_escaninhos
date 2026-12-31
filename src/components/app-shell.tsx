@@ -1,12 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -14,6 +15,14 @@ import {
 import { formatPriceRefBrl, formatTimeSp } from '@/lib/format';
 import type { ActiveSchoolUnit } from '@/modules/schools/queries';
 import type { SyncSheetsResult } from '@/modules/sheets-sync/service';
+import {
+  buildStudentsQueryString,
+  DEFAULT_STUDENT_FILTERS,
+  parseStudentFilterParams,
+  type StudentFilters,
+} from '@/modules/students/filters';
+import type { UnitKpis } from '@/modules/students/queries';
+import { MiniDashboard } from './mini-dashboard';
 import { useOffline } from './offline-provider';
 import { UnitSelectorSheet } from './unit-selector-sheet';
 
@@ -21,6 +30,13 @@ const STORAGE_UNIT_KEY = 'mundo_escaninhos_active_unit_slug';
 const DEFAULT_SYNC_ERROR_MESSAGE =
   'Não foi possível atualizar a planilha. Dados anteriores preservados.';
 const EMPTY_STUDENT_COUNTS: Record<string, number> = {};
+const EMPTY_UNIT_KPIS: Record<string, UnitKpis> = {};
+const ZERO_UNIT_KPIS: UnitKpis = {
+  schoolUnitId: '',
+  freeLockersCount: 0,
+  paidUnallocatedCount: 0,
+  pendingPaymentCount: 0,
+};
 
 const unitSelectionListeners = new Set<() => void>();
 
@@ -78,26 +94,51 @@ function formatInvalidRowBannerMessage(invalidRowCount: number): string {
   return `${invalidRowCount} cadastros da planilha possuem dados obrigatórios incompletos ou telefone inválido e foram ignorados.`;
 }
 
+function syncAlunosUrlQuery(filters: StudentFilters): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  const query = buildStudentsQueryString(filters);
+  const nextUrl = query ? `/alunos?${query}` : '/alunos';
+  try {
+    window.history.replaceState(window.history.state, '', nextUrl);
+  } catch {
+    // Ignora indisponibilidade de history.replaceState
+  }
+}
+
+export type KpiQuickFilter = 'priority' | 'pending';
+
 interface AppShellContextValue {
   units: ActiveSchoolUnit[];
   activeUnit: ActiveSchoolUnit | null;
   activeUnitStudentCount: number;
+  activeUnitKpis: UnitKpis;
   lastSyncedAt: string | null;
   isSyncing: boolean;
   openUnitSelector: () => void;
   triggerSync: () => Promise<void>;
   isOnline: boolean;
+  studentFilters: StudentFilters;
+  setStudentFilters: (filters: StudentFilters) => void;
+  applyKpiFilter: (preset: KpiQuickFilter) => void;
+  resetStudentFilters: () => void;
 }
 
 const AppShellContext = createContext<AppShellContextValue>({
   units: [],
   activeUnit: null,
   activeUnitStudentCount: 0,
+  activeUnitKpis: ZERO_UNIT_KPIS,
   lastSyncedAt: null,
   isSyncing: false,
   openUnitSelector: () => {},
   triggerSync: async () => {},
   isOnline: true,
+  studentFilters: DEFAULT_STUDENT_FILTERS,
+  setStudentFilters: () => {},
+  applyKpiFilter: () => {},
+  resetStudentFilters: () => {},
 });
 
 export function useAppShell(): AppShellContextValue {
@@ -114,6 +155,7 @@ interface AppShellProps {
   units: ActiveSchoolUnit[];
   initialSyncedAt?: string | null;
   initialStudentCounts?: Record<string, number>;
+  initialUnitKpis?: Record<string, UnitKpis>;
   onSync?: () => Promise<SyncSheetsResult>;
   onSignOut?: () => Promise<void>;
   children: React.ReactNode;
@@ -123,11 +165,13 @@ export function AppShell({
   units,
   initialSyncedAt = null,
   initialStudentCounts = EMPTY_STUDENT_COUNTS,
+  initialUnitKpis = EMPTY_UNIT_KPIS,
   onSync,
   onSignOut,
   children,
 }: AppShellProps) {
   const pathname = usePathname() ?? '/alunos';
+  const searchParams = useSearchParams();
   const router = useRouter();
   const { isOnline, clearOfflineCaches } = useOffline();
   const storedSlug = useSyncExternalStore(
@@ -151,6 +195,29 @@ export function AppShell({
   const [unmatchedCount, setUnmatchedCount] = useState(0);
   const [invalidRowCount, setInvalidRowCount] = useState(0);
 
+  const currentQueryString = searchParams ? searchParams.toString() : '';
+  const urlFilters = useMemo(
+    () =>
+      currentQueryString
+        ? parseStudentFilterParams(new URLSearchParams(currentQueryString))
+        : DEFAULT_STUDENT_FILTERS,
+    [currentQueryString]
+  );
+  const [prevQueryString, setPrevQueryString] = useState(currentQueryString);
+  const [filterOverride, setFilterOverride] = useState<{
+    forQueryString: string;
+    filters: StudentFilters;
+  } | null>(null);
+
+  if (prevQueryString !== currentQueryString) {
+    setPrevQueryString(currentQueryString);
+    setFilterOverride(null);
+  }
+
+  const hasActiveFilterOverride =
+    filterOverride !== null && filterOverride.forQueryString === currentQueryString;
+  const studentFilters = hasActiveFilterOverride ? filterOverride.filters : urlFilters;
+
   const hasActiveOverride =
     syncedOverride !== null &&
     syncedOverride.forInitialSyncedAt === initialSyncedAt &&
@@ -168,6 +235,68 @@ export function AppShell({
     storedSlug && units.some((unit) => unit.slug === storedSlug) ? storedSlug : fallbackSlug;
   const activeUnit = units.find((unit) => unit.slug === effectiveSlug) ?? units[0] ?? null;
   const activeUnitStudentCount = activeUnit ? (studentCounts[activeUnit.id] ?? 0) : 0;
+  const activeUnitKpis: UnitKpis = activeUnit
+    ? (initialUnitKpis[activeUnit.id] ?? {
+        schoolUnitId: activeUnit.id,
+        freeLockersCount: activeUnit.totalLockers,
+        paidUnallocatedCount: 0,
+        pendingPaymentCount: 0,
+      })
+    : ZERO_UNIT_KPIS;
+
+  const setStudentFilters = useCallback(
+    (nextFilters: StudentFilters) => {
+      setFilterOverride({
+        forQueryString: currentQueryString,
+        filters: nextFilters,
+      });
+      if (pathname === '/alunos') {
+        syncAlunosUrlQuery(nextFilters);
+      }
+    },
+    [currentQueryString, pathname]
+  );
+
+  const resetStudentFilters = useCallback(() => {
+    setFilterOverride({
+      forQueryString: currentQueryString,
+      filters: DEFAULT_STUDENT_FILTERS,
+    });
+    if (pathname === '/alunos') {
+      syncAlunosUrlQuery(DEFAULT_STUDENT_FILTERS);
+    }
+  }, [currentQueryString, pathname]);
+
+  const applyKpiFilter = useCallback(
+    (preset: KpiQuickFilter) => {
+      const nextFilters: StudentFilters =
+        preset === 'priority'
+          ? { payment: 'paid', allocation: 'unallocated', search: '' }
+          : { payment: 'pending', allocation: 'all', search: '' };
+
+      setFilterOverride({
+        forQueryString: currentQueryString,
+        filters: nextFilters,
+      });
+
+      if (pathname === '/alunos') {
+        syncAlunosUrlQuery(nextFilters);
+      } else {
+        const query = buildStudentsQueryString(nextFilters);
+        router.push?.(query ? `/alunos?${query}` : '/alunos');
+      }
+    },
+    [currentQueryString, pathname, router]
+  );
+
+  const activeQuickFilter: KpiQuickFilter | null =
+    pathname === '/alunos' && studentFilters.search.trim() === ''
+      ? studentFilters.payment === 'paid' && studentFilters.allocation === 'unallocated'
+        ? 'priority'
+        : studentFilters.payment === 'pending' && studentFilters.allocation === 'all'
+          ? 'pending'
+          : null
+      : null;
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
@@ -206,6 +335,7 @@ export function AppShell({
         setInvalidRowCount(result.data.invalidRowCount);
         setSyncErrorMessage(null);
         showToast(`Planilha atualizada às ${formatTimeSp(result.data.syncedAt)}`);
+        router.refresh?.();
       } else if (result.code === 'UNAUTHORIZED') {
         await clearOfflineCaches();
         router.replace('/login?reason=expired');
@@ -255,11 +385,16 @@ export function AppShell({
         units,
         activeUnit,
         activeUnitStudentCount,
+        activeUnitKpis,
         lastSyncedAt,
         isSyncing,
         openUnitSelector: () => setSheetOpen(true),
         triggerSync,
         isOnline,
+        studentFilters,
+        setStudentFilters,
+        applyKpiFilter,
+        resetStudentFilters,
       }}
     >
       <div className="flex min-h-screen flex-col bg-[var(--surface-base)] text-[var(--ink-primary)]">
@@ -419,8 +554,18 @@ export function AppShell({
           </nav>
         </header>
 
+        {/* Mini-Dashboard Global Clicável (E02-REQ-01) */}
+        {activeUnit ? (
+          <MiniDashboard
+            kpis={activeUnitKpis}
+            activeQuickFilter={activeQuickFilter}
+            onSelectPriority={() => applyKpiFilter('priority')}
+            onSelectPending={() => applyKpiFilter('pending')}
+          />
+        ) : null}
+
         {/* Conteúdo Principal */}
-        <main className="mx-auto w-full max-w-[1040px] flex-1 px-[14px] pb-24 pt-4 md:pb-8">
+        <main className="mx-auto w-full max-w-[1040px] flex-1 px-[14px] pb-24 pt-2.5 md:pb-8">
           {children}
         </main>
 
