@@ -116,7 +116,11 @@ interface AppShellContextValue {
   activeUnitKpis: UnitKpis;
   lastSyncedAt: string | null;
   isSyncing: boolean;
+  unitSheetOpen: boolean;
   openUnitSelector: () => void;
+  closeUnitSelector: () => void;
+  showToast: (message: string) => void;
+  updateUnitKpis: (unitKpis: UnitKpis, version?: number) => void;
   triggerSync: () => Promise<void>;
   isOnline: boolean;
   studentFilters: StudentFilters;
@@ -132,7 +136,11 @@ const AppShellContext = createContext<AppShellContextValue>({
   activeUnitKpis: ZERO_UNIT_KPIS,
   lastSyncedAt: null,
   isSyncing: false,
+  unitSheetOpen: false,
   openUnitSelector: () => {},
+  closeUnitSelector: () => {},
+  showToast: () => {},
+  updateUnitKpis: () => {},
   triggerSync: async () => {},
   isOnline: true,
   studentFilters: DEFAULT_STUDENT_FILTERS,
@@ -181,15 +189,22 @@ export function AppShell({
   );
   const [fallbackSlug, setFallbackSlug] = useState<string>(() => units[0]?.slug ?? '');
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastState, setToastState] = useState<{ id: number; message: string } | null>(null);
+  const toastSeqRef = useRef(0);
   const [signingOut, setSigningOut] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const syncingRef = useRef(false);
+  const initialUnitKpisRef = useRef(initialUnitKpis);
+  const kpiSeqByUnitRef = useRef<Record<string, number>>({});
   const [syncedOverride, setSyncedOverride] = useState<{
     forInitialSyncedAt: string | null;
     forInitialCounts: Record<string, number>;
     syncedAt: string;
     studentCounts: Record<string, number>;
+  } | null>(null);
+  const [kpiOverrides, setKpiOverrides] = useState<{
+    forInitialKpis: Record<string, UnitKpis>;
+    byUnitId: Record<string, UnitKpis>;
   } | null>(null);
   const [syncErrorMessage, setSyncErrorMessage] = useState<string | null>(null);
   const [unmatchedCount, setUnmatchedCount] = useState(0);
@@ -226,23 +241,62 @@ export function AppShell({
   const studentCounts = hasActiveOverride ? syncedOverride.studentCounts : initialStudentCounts;
 
   useEffect(() => {
-    if (!toastMessage) return;
-    const timer = window.setTimeout(() => setToastMessage(null), 2500);
+    initialUnitKpisRef.current = initialUnitKpis;
+  }, [initialUnitKpis]);
+
+  useEffect(() => {
+    if (!toastState) return;
+    const timer = window.setTimeout(() => setToastState(null), 2500);
     return () => window.clearTimeout(timer);
-  }, [toastMessage]);
+  }, [toastState]);
 
   const effectiveSlug =
     storedSlug && units.some((unit) => unit.slug === storedSlug) ? storedSlug : fallbackSlug;
   const activeUnit = units.find((unit) => unit.slug === effectiveSlug) ?? units[0] ?? null;
   const activeUnitStudentCount = activeUnit ? (studentCounts[activeUnit.id] ?? 0) : 0;
+  const activeKpiOverrides =
+    kpiOverrides !== null && kpiOverrides.forInitialKpis === initialUnitKpis
+      ? kpiOverrides.byUnitId
+      : null;
   const activeUnitKpis: UnitKpis = activeUnit
-    ? (initialUnitKpis[activeUnit.id] ?? {
-        schoolUnitId: activeUnit.id,
-        freeLockersCount: activeUnit.totalLockers,
-        paidUnallocatedCount: 0,
-        pendingPaymentCount: 0,
-      })
+    ? (activeKpiOverrides?.[activeUnit.id] ??
+        initialUnitKpis[activeUnit.id] ?? {
+          schoolUnitId: activeUnit.id,
+          freeLockersCount: activeUnit.totalLockers,
+          paidUnallocatedCount: 0,
+          pendingPaymentCount: 0,
+        })
     : ZERO_UNIT_KPIS;
+
+  const updateUnitKpis = useCallback((unitKpis: UnitKpis, version?: number) => {
+    const unitId = unitKpis.schoolUnitId;
+    const lastVersion = kpiSeqByUnitRef.current[unitId] ?? 0;
+    if (version !== undefined && version < lastVersion) {
+      return;
+    }
+    kpiSeqByUnitRef.current[unitId] = version ?? lastVersion + 1;
+
+    const currentInitialKpis = initialUnitKpisRef.current;
+    setKpiOverrides((prev) => {
+      const base =
+        prev !== null && prev.forInitialKpis === currentInitialKpis ? prev.byUnitId : {};
+      return {
+        forInitialKpis: currentInitialKpis,
+        byUnitId: {
+          ...base,
+          [unitId]: unitKpis,
+        },
+      };
+    });
+  }, []);
+
+  const openUnitSelector = useCallback(() => {
+    setSheetOpen(true);
+  }, []);
+
+  const closeUnitSelector = useCallback(() => {
+    setSheetOpen(false);
+  }, []);
 
   const setStudentFilters = useCallback(
     (nextFilters: StudentFilters) => {
@@ -299,7 +353,8 @@ export function AppShell({
       : null;
 
   const showToast = useCallback((message: string) => {
-    setToastMessage(message);
+    toastSeqRef.current += 1;
+    setToastState({ id: toastSeqRef.current, message });
   }, []);
 
   const handleSelectUnit = useCallback(
@@ -388,7 +443,11 @@ export function AppShell({
         activeUnitKpis,
         lastSyncedAt,
         isSyncing,
-        openUnitSelector: () => setSheetOpen(true),
+        unitSheetOpen: sheetOpen,
+        openUnitSelector,
+        closeUnitSelector,
+        showToast,
+        updateUnitKpis,
         triggerSync,
         isOnline,
         studentFilters,
@@ -606,13 +665,13 @@ export function AppShell({
         ) : null}
 
         {/* Toast de confirmação */}
-        {toastMessage ? (
+        {toastState ? (
           <div
             role="status"
             aria-live="polite"
             className="fixed bottom-20 left-4 right-4 z-50 mx-auto max-w-[440px] rounded-[12px] bg-[#111318] px-4 py-3 text-center text-[14px] font-bold text-white shadow-lg md:bottom-6"
           >
-            {toastMessage}
+            {toastState.message}
           </div>
         ) : null}
       </div>

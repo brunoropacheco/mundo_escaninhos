@@ -2,6 +2,10 @@ import { StudentsListView } from '@/components/students-list-view';
 import { requireManagerSession } from '@/modules/auth/guard';
 import { parseStudentFilterParams } from '@/modules/students/filters';
 import { listActiveUnitStudents } from '@/modules/students/queries';
+import {
+  recordSchoolReportCoverageAction,
+  updateStudentPaymentAction,
+} from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,5 +19,12 @@ export default async function AlunosPage({ searchParams }: AlunosPageProps = {})
   const initialFilters = parseStudentFilterParams(resolvedSearchParams);
   const students = await listActiveUnitStudents();
 
-  return <StudentsListView initialStudents={students} initialFilters={initialFilters} />;
+  return (
+    <StudentsListView
+      initialStudents={students}
+      initialFilters={initialFilters}
+      onUpdatePayment={updateStudentPaymentAction}
+      onOpenSchoolReport={recordSchoolReportCoverageAction}
+    />
+  );
 }

@@ -9,6 +9,7 @@ import {
   type AllocationFilter,
   type PaymentFilter,
 } from './filters';
+import { buildStudentWhatsappLinks, type StudentWhatsappLinks } from './whatsapp';
 
 export type StudentsQueryableDb = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -40,6 +41,7 @@ export interface StudentListItem {
   allocatedLockerNumber: number | null;
   possibleDuplicate: boolean;
   submittedAt: string | null;
+  whatsapp: StudentWhatsappLinks;
 }
 
 export interface ListActiveUnitStudentsOptions {
@@ -167,8 +169,9 @@ export async function getActiveUnitsKpis(
 /**
  * Lista alunos do ciclo anual exclusivamente de unidades escolares ativas (`status = 'active'`).
  * - Deriva `allocatedLockerNumber` via LEFT JOIN allocations (`status = 'active'`) + lockers (AD-5).
+ * - Deriva `whatsapp` (`wa.me`) no servidor sem expor colunas cruas de telefone ou `sourceRowKey` (INV-2).
  * - Calcula `possibleDuplicate` por unidade (homônimos normalizados) ANTES de aplicar sub-filtros.
- * - Nunca expõe telefones/WhatsApp nem registros de unidades `pending_setup` (ex.: Unidade Buritis).
+ * - Nunca expõe registros de unidades `pending_setup` (ex.: Unidade Buritis).
  */
 export async function listActiveUnitStudents(
   db: StudentsQueryableDb = getDb(),
@@ -202,6 +205,9 @@ export async function listActiveUnitStudents(
       grade: schema.students.grade,
       shift: schema.students.shift,
       guardianName: schema.students.guardianName,
+      guardianPhone: schema.students.guardianPhone,
+      guardianWhatsapp: schema.students.guardianWhatsapp,
+      studentWhatsapp: schema.students.studentWhatsapp,
       desiredSectorId: schema.students.desiredSectorId,
       desiredSectorName: schema.students.desiredSectorName,
       resolvedSectorName: schema.sectors.name,
@@ -268,6 +274,11 @@ export async function listActiveUnitStudents(
         allocatedLockerNumber: row.allocatedLockerNumber ?? null,
         possibleDuplicate: duplicateIds.has(row.id),
         submittedAt: toIsoTimestamp(row.submittedAt),
+        whatsapp: buildStudentWhatsappLinks({
+          guardianWhatsapp: row.guardianWhatsapp,
+          guardianPhone: row.guardianPhone,
+          studentWhatsapp: row.studentWhatsapp,
+        }),
       },
     };
   });
